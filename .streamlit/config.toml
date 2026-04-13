@@ -1,0 +1,7 @@
+[theme]
+base = "dark"
+primaryColor = "#E05C1A"        # orange accent — cycling vibes
+backgroundColor = "#0E1117"     # deep dark background
+secondaryBackgroundColor = "#1C2130"  # sidebar + card backgrounds
+textColor = "#FAFAFA"
+font = "sans serif"

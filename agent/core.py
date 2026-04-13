@@ -1,0 +1,93 @@
+"""
+Core agent loop using the Anthropic Claude API with tool use.
+"""
+
+import os
+import json
+from datetime import date
+import anthropic
+from dotenv import load_dotenv
+
+from agent.prompts import build_system_prompt
+from agent.tools import TOOL_SPECS, handle_tool_call
+
+load_dotenv()
+
+MODEL = "claude-sonnet-4-6"
+MAX_TOKENS = 4096
+MAX_TOOL_ROUNDS = 10  # safety limit to prevent infinite loops
+
+
+def run_agent(conversation_history: list[dict]) -> tuple[str, list[dict]]:
+    """
+    Run one turn of the agent loop: send the conversation to Claude,
+    handle any tool calls, and return the final text response.
+
+    Args:
+        conversation_history: List of message dicts (role + content) representing
+                               the full conversation so far.
+
+    Returns:
+        Tuple of:
+            - str: The agent's final text response for this turn.
+            - list[dict]: Updated conversation history including this turn.
+    """
+    api_key = os.getenv("ANTHROPIC_API_KEY")
+    if not api_key:
+        raise ValueError("ANTHROPIC_API_KEY is not set in .env")
+
+    client = anthropic.Anthropic(api_key=api_key)
+    system_prompt = build_system_prompt(today=str(date.today()))
+    messages = list(conversation_history)
+    rounds = 0
+
+    while rounds < MAX_TOOL_ROUNDS:
+        rounds += 1
+
+        try:
+            response = client.messages.create(
+                model=MODEL,
+                max_tokens=MAX_TOKENS,
+                system=system_prompt,
+                tools=TOOL_SPECS,
+                messages=messages,
+            )
+        except anthropic.AuthenticationError:
+            raise ValueError("Invalid Anthropic API key — check ANTHROPIC_API_KEY in .env")
+        except anthropic.RateLimitError:
+            raise ValueError("Anthropic rate limit hit — wait a moment and try again")
+        except anthropic.APIConnectionError:
+            raise ValueError("Could not connect to Claude API — check your internet connection")
+
+        text_parts = [block.text for block in response.content if block.type == "text"]
+
+        if response.stop_reason == "end_turn":
+            final_text = "\n".join(text_parts)
+            messages.append({"role": "assistant", "content": response.content})
+            return final_text, messages
+
+        if response.stop_reason == "tool_use":
+            messages.append({"role": "assistant", "content": response.content})
+
+            tool_results = []
+            for block in response.content:
+                if block.type == "tool_use":
+                    try:
+                        result = handle_tool_call(block.name, block.input)
+                    except Exception as e:
+                        # Return error to agent so it can respond gracefully
+                        result = json.dumps({"error": str(e)})
+                    tool_results.append({
+                        "type": "tool_result",
+                        "tool_use_id": block.id,
+                        "content": result,
+                    })
+
+            messages.append({"role": "user", "content": tool_results})
+
+        else:
+            final_text = "\n".join(text_parts) or f"Unexpected stop reason: {response.stop_reason}"
+            messages.append({"role": "assistant", "content": response.content})
+            return final_text, messages
+
+    return "Sorry, I got stuck in a loop. Please try again.", messages

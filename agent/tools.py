@@ -1,0 +1,203 @@
+"""
+Tool definitions and handlers for the training agent.
+Each tool is defined as an Anthropic tool spec + a corresponding handler function.
+"""
+
+import json
+from strava.activities import get_recent_activities
+from strava.fitness import get_hr_zones, get_athlete_stats, estimate_training_load
+from calendar_api.reader import get_free_windows
+from calendar_api.writer import push_weekly_plan
+from weather.forecast import get_forecast, summarize_ride_days
+from db.database import save_planned_workouts, check_compliance, upsert_activities
+
+# ---------------------------------------------------------------------------
+# Tool specs (passed to Claude API)
+# ---------------------------------------------------------------------------
+
+TOOL_SPECS = [
+    {
+        "name": "get_strava_summary",
+        "description": (
+            "Fetch the athlete's recent Strava activities, HR zones, athlete stats, "
+            "and estimated training load. Use this before generating any plan."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "num_activities": {
+                    "type": "integer",
+                    "description": "Number of recent activities to fetch (default 20).",
+                    "default": 20,
+                }
+            },
+            "required": [],
+        },
+    },
+    {
+        "name": "get_calendar_availability",
+        "description": (
+            "Fetch free time windows from the athlete's Google Calendar for the next N days. "
+            "Use this to understand when training sessions can be scheduled."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "days_ahead": {
+                    "type": "integer",
+                    "description": "How many days ahead to check (default 7).",
+                    "default": 7,
+                },
+                "min_duration_hours": {
+                    "type": "number",
+                    "description": "Minimum free block size in hours to return (default 1.0).",
+                    "default": 1.0,
+                },
+            },
+            "required": [],
+        },
+    },
+    {
+        "name": "get_weather_forecast",
+        "description": (
+            "Fetch a 7-day weather forecast for the athlete's location. "
+            "Use this when planning the week to identify good vs bad riding days."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "days": {
+                    "type": "integer",
+                    "description": "Number of days to forecast (default 7).",
+                    "default": 7,
+                }
+            },
+            "required": [],
+        },
+    },
+    {
+        "name": "push_to_calendar",
+        "description": (
+            "Push a list of workout events to the athlete's Training calendar in Google Calendar. "
+            "Also saves the plan locally for compliance tracking."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "workouts": {
+                    "type": "array",
+                    "description": "List of workout events to create.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "title": {"type": "string", "description": "Event title."},
+                            "description": {"type": "string", "description": "Workout detail and HR targets."},
+                            "date": {"type": "string", "description": "Date in YYYY-MM-DD format."},
+                            "start_time": {"type": "string", "description": "Start time in HH:MM (24hr) format."},
+                            "duration_minutes": {"type": "integer", "description": "Duration in minutes."},
+                        },
+                        "required": ["title", "description", "date", "start_time", "duration_minutes"],
+                    },
+                }
+            },
+            "required": ["workouts"],
+        },
+    },
+    {
+        "name": "check_compliance",
+        "description": (
+            "Check how well the athlete followed last week's training plan by comparing "
+            "planned workouts against actual Strava activities. Use this when the athlete "
+            "asks how they did, whether they stuck to the plan, or before planning a new week."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "start_date": {
+                    "type": "string",
+                    "description": "Start date in YYYY-MM-DD format (default: 7 days ago).",
+                },
+                "end_date": {
+                    "type": "string",
+                    "description": "End date in YYYY-MM-DD format (default: yesterday).",
+                },
+            },
+            "required": [],
+        },
+    },
+]
+
+
+# ---------------------------------------------------------------------------
+# Tool handlers
+# ---------------------------------------------------------------------------
+
+def handle_tool_call(tool_name: str, tool_input: dict) -> str:
+    """
+    Dispatch a tool call from the agent and return the result as a JSON string.
+    """
+    if tool_name == "get_strava_summary":
+        return _handle_get_strava_summary(tool_input)
+    elif tool_name == "get_calendar_availability":
+        return _handle_get_calendar_availability(tool_input)
+    elif tool_name == "get_weather_forecast":
+        return _handle_get_weather_forecast(tool_input)
+    elif tool_name == "push_to_calendar":
+        return _handle_push_to_calendar(tool_input)
+    elif tool_name == "check_compliance":
+        return _handle_check_compliance(tool_input)
+    else:
+        return json.dumps({"error": f"Unknown tool: {tool_name}"})
+
+
+def _handle_get_strava_summary(inputs: dict) -> str:
+    n = inputs.get("num_activities", 20)
+    activities = get_recent_activities(n)
+
+    # Cache activities to SQLite for compliance checking
+    upsert_activities(activities)
+
+    hr_zones = get_hr_zones()
+    stats = get_athlete_stats()
+    load = estimate_training_load(activities)
+
+    return json.dumps({
+        "recent_activities": activities,
+        "hr_zones": hr_zones,
+        "athlete_stats": stats,
+        "training_load": load,
+    }, default=str)
+
+
+def _handle_get_calendar_availability(inputs: dict) -> str:
+    days = inputs.get("days_ahead", 7)
+    min_hrs = inputs.get("min_duration_hours", 1.0)
+    windows = get_free_windows(days_ahead=days, min_duration_hours=min_hrs)
+    return json.dumps({"free_windows": windows}, default=str)
+
+
+def _handle_get_weather_forecast(inputs: dict) -> str:
+    days = inputs.get("days", 7)
+    forecast = get_forecast(days=days)
+    summary = summarize_ride_days(forecast)
+    return json.dumps({"forecast": forecast, "summary": summary}, default=str)
+
+
+def _handle_push_to_calendar(inputs: dict) -> str:
+    workouts = inputs.get("workouts", [])
+    created = push_weekly_plan(workouts)
+
+    # Save to SQLite for compliance tracking
+    save_planned_workouts(workouts, created)
+
+    return json.dumps({
+        "created_count": len(created),
+        "events": [{"id": e.get("id"), "summary": e.get("summary"), "start": e.get("start")} for e in created],
+    })
+
+
+def _handle_check_compliance(inputs: dict) -> str:
+    start = inputs.get("start_date")
+    end = inputs.get("end_date")
+    result = check_compliance(start_date=start, end_date=end)
+    return json.dumps(result, default=str)

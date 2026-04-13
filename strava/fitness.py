@@ -1,0 +1,122 @@
+"""
+Pull fitness & freshness data and HR zones from Strava Premium endpoints.
+"""
+
+import requests
+from strava.auth import get_access_token
+
+BASE_URL = "https://www.strava.com/api/v3"
+
+
+def get_hr_zones() -> dict:
+    """
+    Fetch heart rate zones from the athlete's Strava profile.
+    Requires Strava Premium.
+
+    Returns:
+        Dict with 'heart_rate' key containing zone definitions:
+        {
+            "heart_rate": {
+                "custom_zones": bool,
+                "zones": [{"min": int, "max": int}, ...]  # 5 zones
+            }
+        }
+    """
+    token = get_access_token()
+    response = requests.get(
+        f"{BASE_URL}/athlete/zones",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    response.raise_for_status()
+    return response.json()
+
+
+def get_athlete_stats() -> dict:
+    """
+    Fetch lifetime and recent stats for the authenticated athlete.
+    Includes recent ride totals, ytd ride totals, all-time totals.
+
+    Returns:
+        Dict with recent_ride_totals, ytd_ride_totals, all_ride_totals.
+        Each contains: count, distance, moving_time, elapsed_time, elevation_gain.
+    """
+    token = get_access_token()
+
+    # First get athlete ID
+    athlete_resp = requests.get(
+        f"{BASE_URL}/athlete",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    athlete_resp.raise_for_status()
+    athlete_id = athlete_resp.json()["id"]
+
+    stats_resp = requests.get(
+        f"{BASE_URL}/athletes/{athlete_id}/stats",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    stats_resp.raise_for_status()
+    return stats_resp.json()
+
+
+def estimate_training_load(activities: list[dict]) -> dict:
+    """
+    Estimate training load from recent activities using Relative Effort (suffer_score).
+    Strava's Fitness & Freshness (CTL/ATL/TSB) is not exposed via API directly,
+    so we approximate using Relative Effort scores and recency weighting.
+
+    Args:
+        activities: List of parsed activity dicts from activities.get_recent_activities().
+
+    Returns:
+        Dict with:
+            - weekly_load: Relative Effort sum for the last 7 days
+            - four_week_load: Relative Effort sum for the last 28 days
+            - avg_weekly_load: four_week_load / 4
+            - load_trend: "building", "maintaining", or "declining"
+    """
+    from datetime import datetime, timedelta, timezone
+
+    now = datetime.now(timezone.utc)
+    week_ago = now - timedelta(days=7)
+    four_weeks_ago = now - timedelta(days=28)
+    two_weeks_ago = now - timedelta(days=14)
+
+    weekly_load = 0
+    four_week_load = 0
+    first_two_weeks_load = 0  # weeks 3-4 ago
+    second_two_weeks_load = 0  # weeks 1-2 ago
+
+    for act in activities:
+        if not act.get("relative_effort"):
+            continue
+        try:
+            act_date = datetime.fromisoformat(act["date"].replace("Z", "+00:00"))
+        except (ValueError, AttributeError):
+            continue
+
+        re = act["relative_effort"]
+
+        if act_date >= four_weeks_ago:
+            four_week_load += re
+            if act_date < two_weeks_ago:
+                first_two_weeks_load += re
+            else:
+                second_two_weeks_load += re
+        if act_date >= week_ago:
+            weekly_load += re
+
+    avg_weekly_load = round(four_week_load / 4, 1)
+
+    if second_two_weeks_load > first_two_weeks_load * 1.1:
+        trend = "building"
+    elif second_two_weeks_load < first_two_weeks_load * 0.9:
+        trend = "declining"
+    else:
+        trend = "maintaining"
+
+    return {
+        "weekly_load": weekly_load,
+        "four_week_load": four_week_load,
+        "avg_weekly_load": avg_weekly_load,
+        "load_trend": trend,
+    }
