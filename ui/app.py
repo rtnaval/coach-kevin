@@ -10,6 +10,7 @@ import streamlit as st
 from dotenv import load_dotenv
 from streamlit_lottie import st_lottie
 from agent.core import run_agent
+from ui.gear_panel import render_gear_panel
 from db.database import init_db
 from weather.forecast import get_forecast, geocode_zip
 from strava.activities import get_recent_activities
@@ -175,6 +176,10 @@ with st.sidebar:
                     f"Wind {day['wind_speed_kph']}kph {day['wind_direction']}"
                     f"{sunset}"
                 )
+
+    # --- Bikes & Maintenance ---
+    with st.expander("Bikes", expanded=False):
+        render_gear_panel()
 
     # --- Utilities ---
     with st.expander("Utilities", expanded=False):

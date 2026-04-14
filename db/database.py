@@ -61,6 +61,17 @@ def init_db():
                 completed           INTEGER DEFAULT 0,
                 created_at          TEXT DEFAULT (datetime('now'))
             );
+
+            CREATE TABLE IF NOT EXISTS maintenance_components (
+                id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+                gear_id             TEXT NOT NULL,
+                name                TEXT NOT NULL,
+                interval_km         REAL NOT NULL,
+                last_service_km     REAL NOT NULL DEFAULT 0,
+                last_service_date   TEXT,
+                created_at          TEXT DEFAULT (datetime('now')),
+                UNIQUE(gear_id, name)
+            );
         """)
 
 
@@ -221,6 +232,127 @@ def save_weekly_plan(week_start: str, plan_json: str):
             "INSERT INTO weekly_plans (week_start, plan_json) VALUES (?, ?)",
             (week_start, plan_json),
         )
+
+
+# ---------------------------------------------------------------------------
+# Gear maintenance
+# ---------------------------------------------------------------------------
+
+def get_components(gear_id: str) -> list[dict]:
+    """Fetch all maintenance components for a given gear ID, ordered by name."""
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT * FROM maintenance_components WHERE gear_id = ? ORDER BY name",
+            (gear_id,),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def seed_default_components(gear_id: str, components: list[tuple], current_km: float) -> None:
+    """
+    Seed default components for a bike the first time it's viewed.
+    Does nothing if components already exist for this gear_id.
+
+    Args:
+        gear_id: Strava gear ID.
+        components: List of (name, interval_km) tuples.
+        current_km: Current bike odometer — used as last_service_km baseline so
+                    tracking starts from "now" rather than flagging everything overdue.
+    """
+    with get_connection() as conn:
+        existing = conn.execute(
+            "SELECT id FROM maintenance_components WHERE gear_id = ? LIMIT 1",
+            (gear_id,),
+        ).fetchone()
+        if existing:
+            return
+
+        today = str(date.today())
+        conn.executemany(
+            """
+            INSERT OR IGNORE INTO maintenance_components
+                (gear_id, name, interval_km, last_service_km, last_service_date)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            [(gear_id, name, interval, current_km, today) for name, interval in components],
+        )
+
+
+def add_component(gear_id: str, name: str, interval_km: float, current_km: float) -> None:
+    """Add a new component for a bike. No-op if (gear_id, name) already exists."""
+    with get_connection() as conn:
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO maintenance_components
+                (gear_id, name, interval_km, last_service_km, last_service_date)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (gear_id, name, interval_km, current_km, str(date.today())),
+        )
+
+
+def log_service(component_id: int, current_km: float) -> None:
+    """Record a service event — resets the component's km counter to now."""
+    with get_connection() as conn:
+        conn.execute(
+            """
+            UPDATE maintenance_components
+            SET last_service_km = ?, last_service_date = ?
+            WHERE id = ?
+            """,
+            (current_km, str(date.today()), component_id),
+        )
+
+
+def delete_component(component_id: int) -> None:
+    """Remove a maintenance component."""
+    with get_connection() as conn:
+        conn.execute("DELETE FROM maintenance_components WHERE id = ?", (component_id,))
+
+
+def get_maintenance_summary(bikes: list[dict]) -> list[dict]:
+    """
+    Build a maintenance status summary across all bikes for the agent tool.
+
+    Args:
+        bikes: List of gear dicts with id, name, distance_km (from Strava).
+
+    Returns:
+        List of dicts, one per bike, with component statuses.
+    """
+    result = []
+    for bike in bikes:
+        components = get_components(bike["id"])
+        if not components:
+            continue
+        current_km = bike["distance_km"]
+        comp_statuses = []
+        for comp in components:
+            km_used = max(0, current_km - comp["last_service_km"])
+            pct = km_used / comp["interval_km"] if comp["interval_km"] > 0 else 0
+            if pct >= 1.0:
+                status = "overdue"
+            elif pct >= 0.8:
+                status = "due_soon"
+            else:
+                status = "ok"
+            comp_statuses.append({
+                "component": comp["name"],
+                "km_since_service": round(km_used, 1),
+                "interval_km": comp["interval_km"],
+                "pct_used": round(pct * 100),
+                "status": status,
+                "last_service_date": comp.get("last_service_date"),
+            })
+        result.append({
+            "bike": bike["name"],
+            "gear_id": bike["id"],
+            "total_km": current_km,
+            "components": comp_statuses,
+            "overdue": [c["component"] for c in comp_statuses if c["status"] == "overdue"],
+            "due_soon": [c["component"] for c in comp_statuses if c["status"] == "due_soon"],
+        })
+    return result
 
 
 # ---------------------------------------------------------------------------

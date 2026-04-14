@@ -6,10 +6,11 @@ Each tool is defined as an Anthropic tool spec + a corresponding handler functio
 import json
 from strava.activities import get_recent_activities
 from strava.fitness import get_hr_zones, get_athlete_stats, estimate_training_load
+from strava.gear import get_athlete_bikes
 from calendar_api.reader import get_free_windows
 from calendar_api.writer import push_weekly_plan
 from weather.forecast import get_forecast, summarize_ride_days
-from db.database import save_planned_workouts, check_compliance, upsert_activities
+from db.database import save_planned_workouts, check_compliance, upsert_activities, get_maintenance_summary
 
 # ---------------------------------------------------------------------------
 # Tool specs (passed to Claude API)
@@ -125,6 +126,20 @@ TOOL_SPECS = [
             "required": [],
         },
     },
+    {
+        "name": "get_maintenance_status",
+        "description": (
+            "Fetch maintenance status for all the athlete's bikes. "
+            "Returns which components are overdue or coming due soon. "
+            "Use this proactively when planning rides — if a chain or fork service is overdue "
+            "on the bike the athlete plans to use, flag it before they head out."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+        },
+    },
 ]
 
 
@@ -146,6 +161,8 @@ def handle_tool_call(tool_name: str, tool_input: dict) -> str:
         return _handle_push_to_calendar(tool_input)
     elif tool_name == "check_compliance":
         return _handle_check_compliance(tool_input)
+    elif tool_name == "get_maintenance_status":
+        return _handle_get_maintenance_status(tool_input)
     else:
         return json.dumps({"error": f"Unknown tool: {tool_name}"})
 
@@ -201,3 +218,9 @@ def _handle_check_compliance(inputs: dict) -> str:
     end = inputs.get("end_date")
     result = check_compliance(start_date=start, end_date=end)
     return json.dumps(result, default=str)
+
+
+def _handle_get_maintenance_status(_inputs: dict) -> str:
+    bikes = get_athlete_bikes()
+    summary = get_maintenance_summary(bikes)
+    return json.dumps({"bikes": summary}, default=str)
