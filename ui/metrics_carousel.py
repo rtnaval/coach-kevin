@@ -25,27 +25,26 @@ def render_metrics_carousel(load: dict) -> None:
     if "carousel_idx" not in st.session_state:
         st.session_state.carousel_idx = 0
 
-    # Create columns up front so we can fill col_title after reading the
-    # (possibly just-updated) idx.
-    col_prev, col_title, col_next = st.columns([1, 5, 1])
+    # on_click callbacks fire BEFORE the script reruns, so carousel_idx is
+    # already at the new value when the rest of this function executes.
+    def _prev():
+        st.session_state.carousel_idx = (st.session_state.carousel_idx - 1) % N_CARDS
 
-    # Handle nav buttons FIRST — this updates carousel_idx if clicked.
-    with col_prev:
-        if st.button("◀", key="carousel_prev"):
-            st.session_state.carousel_idx = (st.session_state.carousel_idx - 1) % N_CARDS
+    def _next():
+        st.session_state.carousel_idx = (st.session_state.carousel_idx + 1) % N_CARDS
 
-    with col_next:
-        if st.button("▶", key="carousel_next"):
-            st.session_state.carousel_idx = (st.session_state.carousel_idx + 1) % N_CARDS
-
-    # Read idx AFTER buttons — captures any update made above in this same run.
     idx = st.session_state.carousel_idx
 
+    col_prev, col_title, col_next = st.columns([1, 5, 1])
+    with col_prev:
+        st.button("◀", key="carousel_prev", on_click=_prev)
     with col_title:
         st.markdown(
             f"<p style='text-align:center; margin:0; font-weight:600;'>{CARD_TITLES[idx]}</p>",
             unsafe_allow_html=True,
         )
+    with col_next:
+        st.button("▶", key="carousel_next", on_click=_next)
 
     dots = "  ".join("●" if i == idx else "○" for i in range(N_CARDS))
     st.markdown(
