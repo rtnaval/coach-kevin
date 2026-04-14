@@ -17,46 +17,16 @@ is used in the same Streamlit run — no st.rerun() needed, expander stays open.
 import streamlit as st
 from db.database import get_setting, set_setting
 
-CARD_TITLES = ["Training Load", "Fitness est.", "Weekly Distance"]
-N_CARDS = len(CARD_TITLES)
-
 
 def render_metrics_carousel(load: dict) -> None:
-    if "carousel_idx" not in st.session_state:
-        st.session_state.carousel_idx = 0
-
-    # on_click callbacks fire BEFORE the script reruns, so carousel_idx is
-    # already at the new value when the rest of this function executes.
-    def _prev():
-        st.session_state.carousel_idx = (st.session_state.carousel_idx - 1) % N_CARDS
-
-    def _next():
-        st.session_state.carousel_idx = (st.session_state.carousel_idx + 1) % N_CARDS
-
-    idx = st.session_state.carousel_idx
-
-    col_prev, col_title, col_next = st.columns([1, 5, 1])
-    with col_prev:
-        st.button("◀", key="carousel_prev", on_click=_prev)
-    with col_title:
-        st.markdown(
-            f"<p style='text-align:center; margin:0; font-weight:600;'>{CARD_TITLES[idx]}</p>",
-            unsafe_allow_html=True,
-        )
-    with col_next:
-        st.button("▶", key="carousel_next", on_click=_next)
-
-    dots = "  ".join("●" if i == idx else "○" for i in range(N_CARDS))
-    st.markdown(
-        f"<p style='text-align:center; font-size:0.65rem; color:gray; margin:2px 0 8px;'>{dots}</p>",
-        unsafe_allow_html=True,
-    )
-
-    if idx == 0:
+    # st.tabs handles its own state natively and doesn't cause sidebar layout
+    # thrash — st.columns + buttons inside sidebar expanders is unstable.
+    tab_load, tab_fitness, tab_distance = st.tabs(["Load", "Fitness", "Distance"])
+    with tab_load:
         _card_training_load(load)
-    elif idx == 1:
+    with tab_fitness:
         _card_fitness(load)
-    elif idx == 2:
+    with tab_distance:
         _card_weekly_distance(load)
 
 
