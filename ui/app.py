@@ -203,7 +203,8 @@ st.divider()
 
 # Render conversation history
 for msg in st.session_state.messages:
-    with st.chat_message(msg["role"]):
+    avatar = "🐱" if msg["role"] == "assistant" else None
+    with st.chat_message(msg["role"], avatar=avatar):
         st.markdown(msg["content"])
 
 # Always render the input box, but let sidebar buttons override it
@@ -217,7 +218,7 @@ if user_input:
 
     st.session_state.conversation_history.append({"role": "user", "content": user_input})
 
-    with st.chat_message("assistant"):
+    with st.chat_message("assistant", avatar="🐱"):
         with st.spinner("Pulling your data and thinking..."):
             try:
                 response_text, updated_history = run_agent(st.session_state.conversation_history)
