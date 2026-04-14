@@ -97,101 +97,91 @@ with st.sidebar:
     st.divider()
 
     # --- Quick Actions ---
-    st.subheader("Quick Actions")
-    if st.button("Plan my week", use_container_width=True):
-        st.session_state.pending_message = "Plan my training week based on my Strava data, calendar availability, and weather."
-    if st.button("How am I doing?", use_container_width=True):
-        st.session_state.pending_message = "Summarize my recent training load and fitness trend from Strava."
-    if st.button("Today's workout", use_container_width=True):
-        st.session_state.pending_message = "What should I do for training today?"
-    if st.button("Check the weather", use_container_width=True):
-        st.session_state.pending_message = "What does the weather look like this week for riding?"
-    if st.button("Add plan to calendar", use_container_width=True):
-        st.session_state.pending_message = "Please push the training plan we just discussed to my Google Calendar."
-    if st.button("Did I stick to my plan?", use_container_width=True):
-        st.session_state.pending_message = "Check my compliance with last week's training plan against my actual Strava activities."
-
-    st.divider()
+    with st.expander("Quick Actions", expanded=True):
+        if st.button("Plan my week", use_container_width=True):
+            st.session_state.pending_message = "Plan my training week based on my Strava data, calendar availability, and weather."
+        if st.button("How am I doing?", use_container_width=True):
+            st.session_state.pending_message = "Summarize my recent training load and fitness trend from Strava."
+        if st.button("Today's workout", use_container_width=True):
+            st.session_state.pending_message = "What should I do for training today?"
+        if st.button("Check the weather", use_container_width=True):
+            st.session_state.pending_message = "What does the weather look like this week for riding?"
+        if st.button("Add plan to calendar", use_container_width=True):
+            st.session_state.pending_message = "Please push the training plan we just discussed to my Google Calendar."
+        if st.button("Did I stick to my plan?", use_container_width=True):
+            st.session_state.pending_message = "Check my compliance with last week's training plan against my actual Strava activities."
 
     # --- Fitness Load ---
-    st.subheader("Training Load")
+    with st.expander("Training Load", expanded=True):
+        if st.button("Refresh load", use_container_width=True) or st.session_state.load_cache is None:
+            with st.spinner("Loading..."):
+                try:
+                    acts = get_recent_activities(20)
+                    st.session_state.load_cache = estimate_training_load(acts)
+                except requests.exceptions.HTTPError as e:
+                    if "401" in str(e):
+                        st.error("Strava token expired — refresh your STRAVA_REFRESH_TOKEN in .env")
+                    else:
+                        st.error(f"Strava error: {e}")
+                except Exception as e:
+                    st.error(f"Could not load training data: {e}")
 
-    if st.button("Refresh load", use_container_width=True) or st.session_state.load_cache is None:
-        with st.spinner("Loading..."):
-            try:
-                acts = get_recent_activities(20)
-                st.session_state.load_cache = estimate_training_load(acts)
-            except requests.exceptions.HTTPError as e:
-                if "401" in str(e):
-                    st.error("Strava token expired — refresh your STRAVA_REFRESH_TOKEN in .env")
+        if st.session_state.load_cache:
+            load = st.session_state.load_cache
+            trend_icon = {"building": "📈", "maintaining": "➡️", "declining": "📉"}.get(load["load_trend"], "")
+
+            ot = _overtraining_status(load)
+            if ot:
+                level, msg = ot
+                if level == "danger":
+                    st.error(f"⚠️ {msg}")
                 else:
-                    st.error(f"Strava error: {e}")
-            except Exception as e:
-                st.error(f"Could not load training data: {e}")
+                    st.warning(f"⚡ {msg}")
 
-    if st.session_state.load_cache:
-        load = st.session_state.load_cache
-        trend_icon = {"building": "📈", "maintaining": "➡️", "declining": "📉"}.get(load["load_trend"], "")
-
-        # Overtraining flag
-        ot = _overtraining_status(load)
-        if ot:
-            level, msg = ot
-            if level == "danger":
-                st.error(f"⚠️ {msg}")
-            else:
-                st.warning(f"⚡ {msg}")
-
-        st.metric("This week", load["weekly_load"], help="Relative Effort sum — last 7 days")
-        st.metric("4-week avg", load["avg_weekly_load"])
-        st.caption(f"{trend_icon} Trend: {load['load_trend'].capitalize()}")
-
-    st.divider()
+            st.metric("This week", load["weekly_load"], help="Relative Effort sum — last 7 days")
+            st.metric("4-week avg", load["avg_weekly_load"])
+            st.caption(f"{trend_icon} Trend: {load['load_trend'].capitalize()}")
 
     # --- Weather Strip ---
-    st.subheader("7-Day Forecast")
+    with st.expander("7-Day Forecast", expanded=True):
+        zip_override = st.text_input(
+            "Location zip code",
+            value=os.getenv("ZIP_CODE", ""),
+            help="Override your default location for weather lookup",
+            max_chars=10,
+        )
 
-    zip_override = st.text_input(
-        "Location zip code",
-        value=os.getenv("ZIP_CODE", ""),
-        help="Override your default location for weather lookup",
-        max_chars=10,
-    )
+        refresh_weather = st.button("Refresh forecast", use_container_width=True)
 
-    refresh_weather = st.button("Refresh forecast", use_container_width=True)
+        if refresh_weather or st.session_state.weather_cache is None:
+            with st.spinner("Loading forecast..."):
+                try:
+                    if zip_override and zip_override != os.getenv("ZIP_CODE", ""):
+                        lat, lon = geocode_zip(zip_override)
+                        st.session_state.weather_cache = get_forecast(7, lat=lat, lon=lon)
+                    else:
+                        st.session_state.weather_cache = get_forecast(7)
+                except Exception as e:
+                    st.error(f"Weather unavailable: {e}")
 
-    if refresh_weather or st.session_state.weather_cache is None:
-        with st.spinner("Loading forecast..."):
-            try:
-                # FIX: actually use the zip override — geocode it to lat/lon and pass
-                # to get_forecast. Previously always used the .env lat/lon regardless.
-                if zip_override and zip_override != os.getenv("ZIP_CODE", ""):
-                    lat, lon = geocode_zip(zip_override)
-                    st.session_state.weather_cache = get_forecast(7, lat=lat, lon=lon)
-                else:
-                    st.session_state.weather_cache = get_forecast(7)
-            except Exception as e:
-                st.error(f"Weather unavailable: {e}")
-
-    if st.session_state.weather_cache:
-        for day in st.session_state.weather_cache:
-            rating = day["ride_rating"]
-            color = {"Good": "🟢", "Marginal": "🟡", "Bad": "🔴"}.get(rating, "⚪")
-            sunset = f"  Sunset {day['sunset']}" if day.get("sunset") else ""
-            st.markdown(
-                f"{color} **{day['date']}** — {day['temp_max_f']}°F  "
-                f"Rain {day['precip_probability']}%  "
-                f"Wind {day['wind_speed_kph']}kph {day['wind_direction']}"
-                f"{sunset}"
-            )
-
-    st.divider()
+        if st.session_state.weather_cache:
+            for day in st.session_state.weather_cache:
+                rating = day["ride_rating"]
+                color = {"Good": "🟢", "Marginal": "🟡", "Bad": "🔴"}.get(rating, "⚪")
+                sunset = f"  Sunset {day['sunset']}" if day.get("sunset") else ""
+                st.markdown(
+                    f"{color} **{day['date']}** — {day['temp_max_f']}°F  "
+                    f"Rain {day['precip_probability']}%  "
+                    f"Wind {day['wind_speed_kph']}kph {day['wind_direction']}"
+                    f"{sunset}"
+                )
 
     # --- Utilities ---
-    if st.button("Clear conversation", use_container_width=True):
-        st.session_state.messages = []
-        st.session_state.conversation_history = []
-        st.rerun()
+    with st.expander("Utilities", expanded=False):
+        if st.button("Clear conversation", use_container_width=True):
+            st.session_state.messages = []
+            st.session_state.conversation_history = []
+            st.rerun()
 
 # ---------------------------------------------------------------------------
 # Main Chat UI
