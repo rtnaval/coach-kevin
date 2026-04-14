@@ -92,16 +92,9 @@ def _card_training_load(load: dict) -> None:
 
 
 def _card_fitness(load: dict) -> None:
-    from datetime import date, timedelta
-    today    = date.today()
-    week_mon = today - timedelta(days=today.weekday())
-    week_sun = week_mon + timedelta(days=6)
-    week_label = f"{week_mon.strftime('%b %d')} – {week_sun.strftime('%b %d')}"
-
-    chronic    = load.get("avg_weekly_load", 0)
-    acute      = load.get("weekly_load", 0)
-    form       = round(chronic - acute, 1)
-    elevation  = load.get("weekly_elevation_m", 0)
+    chronic = load.get("avg_weekly_load", 0)
+    acute   = load.get("weekly_load", 0)
+    form    = round(chronic - acute, 1)
 
     if form > 5:
         form_label, form_color = "Fresh", "normal"
@@ -118,8 +111,6 @@ def _card_fitness(load: dict) -> None:
               help="Last 7 days Relative Effort — proxy for current fatigue")
     st.metric("Form", form, delta=form_label, delta_color=form_color,
               help="Chronic − Acute. Positive = fresh, negative = fatigued. Estimate only.")
-    st.metric("Elevation", f"{elevation:,} m",
-              help=f"Total climbing this week ({week_label})")
     st.caption("⚠️ Estimates from RE — not Strava Fitness & Freshness")
 
 
@@ -139,7 +130,10 @@ def _card_weekly_distance(load: dict) -> None:
     else:
         delta_str, delta_color = f"{remaining:.0f} km to go", "inverse"
 
+    elevation_m = load.get("weekly_elevation_m", 0)
+
     st.metric("This week", f"{actual_km:.0f} km", delta=delta_str, delta_color=delta_color)
+    st.metric("Elevation", f"{elevation_m:,} m", help="Total climbing this week")
     st.progress(pct)
 
     # Inline goal editor — number_input with on_change saves without rerun
