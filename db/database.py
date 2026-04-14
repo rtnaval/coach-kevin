@@ -278,7 +278,13 @@ def seed_default_components(gear_id: str, components: list[tuple], current_km: f
         )
 
 
-def add_component(gear_id: str, name: str, interval_km: float, current_km: float) -> None:
+def add_component(
+    gear_id: str,
+    name: str,
+    interval_km: float,
+    current_km: float,
+    last_service_date: str = None,
+) -> None:
     """Add a new component for a bike. No-op if (gear_id, name) already exists."""
     with get_connection() as conn:
         conn.execute(
@@ -287,7 +293,7 @@ def add_component(gear_id: str, name: str, interval_km: float, current_km: float
                 (gear_id, name, interval_km, last_service_km, last_service_date)
             VALUES (?, ?, ?, ?, ?)
             """,
-            (gear_id, name, interval_km, current_km, str(date.today())),
+            (gear_id, name, interval_km, current_km, last_service_date or str(date.today())),
         )
 
 
@@ -301,6 +307,34 @@ def log_service(component_id: int, current_km: float) -> None:
             WHERE id = ?
             """,
             (current_km, str(date.today()), component_id),
+        )
+
+
+def update_component(
+    component_id: int,
+    name: str,
+    interval_km: float,
+    last_service_km: float,
+    last_service_date: str,
+) -> None:
+    """
+    Edit a component's name, service interval, and last-service record.
+
+    Args:
+        component_id: Row ID to update.
+        name: Component name.
+        interval_km: Service interval in km.
+        last_service_km: Bike odometer reading at last service.
+        last_service_date: Date of last service as "YYYY-MM-DD".
+    """
+    with get_connection() as conn:
+        conn.execute(
+            """
+            UPDATE maintenance_components
+            SET name = ?, interval_km = ?, last_service_km = ?, last_service_date = ?
+            WHERE id = ?
+            """,
+            (name, interval_km, last_service_km, last_service_date, component_id),
         )
 
 
