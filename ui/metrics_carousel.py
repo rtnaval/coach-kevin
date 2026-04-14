@@ -117,6 +117,11 @@ def _card_fitness(load: dict) -> None:
 
 
 def _card_weekly_distance(load: dict) -> None:
+    from datetime import date, timedelta
+    today = date.today()
+    week_mon = today - timedelta(days=today.weekday())
+    week_sun = week_mon + timedelta(days=6)
+
     actual_km = load.get("weekly_distance_km", 0.0)
     goal_km   = float(get_setting("weekly_distance_goal_km", "150"))
     pct       = min(actual_km / goal_km, 1.0) if goal_km > 0 else 0.0
@@ -129,7 +134,7 @@ def _card_weekly_distance(load: dict) -> None:
 
     st.metric("This week", f"{actual_km:.0f} km", delta=delta_str, delta_color=delta_color)
     st.progress(pct)
-    st.caption(f"Goal: {goal_km:.0f} km / week")
+    st.caption(f"Goal: {goal_km:.0f} km  ·  {week_mon.strftime('%b %d')} – {week_sun.strftime('%b %d')}")
 
     if not st.session_state.editing_distance_goal:
         if st.button("Edit goal", key="edit_goal_btn", use_container_width=True):

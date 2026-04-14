@@ -80,6 +80,8 @@ def estimate_training_load(activities: list[dict]) -> dict:
     week_ago = now - timedelta(days=7)
     four_weeks_ago = now - timedelta(days=28)
     two_weeks_ago = now - timedelta(days=14)
+    # Calendar week start (Monday 00:00 UTC) for distance tracking
+    week_start = (now - timedelta(days=now.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
 
     weekly_load = 0
     weekly_distance_km = 0.0
@@ -95,7 +97,8 @@ def estimate_training_load(activities: list[dict]) -> dict:
 
         re = act.get("relative_effort") or 0
 
-        if act_date >= week_ago:
+        # Distance uses Mon–Sun calendar week, not rolling 7 days
+        if act_date >= week_start:
             weekly_distance_km += act.get("distance_km", 0) or 0
 
         if re == 0:
