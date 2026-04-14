@@ -83,6 +83,13 @@ def init_db():
                 key     TEXT PRIMARY KEY,
                 value   TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS goals (
+                name        TEXT PRIMARY KEY,
+                value       TEXT NOT NULL,
+                notes       TEXT,
+                updated_at  TEXT DEFAULT (datetime('now'))
+            );
         """)
 
 
@@ -266,6 +273,37 @@ def set_setting(key: str, value: str) -> None:
             "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
             (key, value),
         )
+
+
+def set_goal(name: str, value: str, notes: str = None) -> None:
+    """Create or update a named goal."""
+    with get_connection() as conn:
+        conn.execute(
+            """
+            INSERT INTO goals (name, value, notes, updated_at)
+            VALUES (?, ?, ?, datetime('now'))
+            ON CONFLICT(name) DO UPDATE SET
+                value      = excluded.value,
+                notes      = COALESCE(excluded.notes, notes),
+                updated_at = datetime('now')
+            """,
+            (name, value, notes),
+        )
+
+
+def get_goals() -> list[dict]:
+    """Return all saved goals ordered by name."""
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT name, value, notes, updated_at FROM goals ORDER BY name"
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def delete_goal(name: str) -> None:
+    """Remove a goal by name."""
+    with get_connection() as conn:
+        conn.execute("DELETE FROM goals WHERE name = ?", (name,))
 
 
 def upsert_bike_profile(gear_id: str, bike_type: str, notes: str = None) -> None:

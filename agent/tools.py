@@ -10,7 +10,7 @@ from strava.gear import get_athlete_bikes
 from calendar_api.reader import get_free_windows
 from calendar_api.writer import push_weekly_plan
 from weather.forecast import get_forecast, summarize_ride_days
-from db.database import save_planned_workouts, check_compliance, upsert_activities, get_maintenance_summary
+from db.database import save_planned_workouts, check_compliance, upsert_activities, get_maintenance_summary, set_goal, get_goals, delete_goal
 
 # ---------------------------------------------------------------------------
 # Tool specs (passed to Claude API)
@@ -127,6 +127,59 @@ TOOL_SPECS = [
         },
     },
     {
+        "name": "set_goal",
+        "description": (
+            "Save or update a training goal so it persists across sessions. "
+            "Use this whenever the athlete states a goal, target, or objective — "
+            "e.g. weekly distance, event date, training phase, annual mileage. "
+            "Call get_goals at the start of planning sessions to recall them."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "description": "Short identifier for the goal, e.g. 'weekly_distance_km', 'event_date', 'training_phase'.",
+                },
+                "value": {
+                    "type": "string",
+                    "description": "The goal value as a string, e.g. '150', '2026-06-15', 'base building'.",
+                },
+                "notes": {
+                    "type": "string",
+                    "description": "Optional context, e.g. 'gravel race, 80km route'.",
+                },
+            },
+            "required": ["name", "value"],
+        },
+    },
+    {
+        "name": "get_goals",
+        "description": (
+            "Retrieve all saved training goals. Call this at the start of any planning "
+            "session or when the athlete asks about their goals."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+        },
+    },
+    {
+        "name": "delete_goal",
+        "description": "Remove a saved goal by name when the athlete says a goal is no longer relevant.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "description": "The goal name to delete.",
+                },
+            },
+            "required": ["name"],
+        },
+    },
+    {
         "name": "get_maintenance_status",
         "description": (
             "Fetch maintenance status for all the athlete's bikes. "
@@ -161,6 +214,12 @@ def handle_tool_call(tool_name: str, tool_input: dict) -> str:
         return _handle_push_to_calendar(tool_input)
     elif tool_name == "check_compliance":
         return _handle_check_compliance(tool_input)
+    elif tool_name == "set_goal":
+        return _handle_set_goal(tool_input)
+    elif tool_name == "get_goals":
+        return _handle_get_goals(tool_input)
+    elif tool_name == "delete_goal":
+        return _handle_delete_goal(tool_input)
     elif tool_name == "get_maintenance_status":
         return _handle_get_maintenance_status(tool_input)
     else:
@@ -218,6 +277,21 @@ def _handle_check_compliance(inputs: dict) -> str:
     end = inputs.get("end_date")
     result = check_compliance(start_date=start, end_date=end)
     return json.dumps(result, default=str)
+
+
+def _handle_set_goal(inputs: dict) -> str:
+    set_goal(inputs["name"], inputs["value"], inputs.get("notes"))
+    return json.dumps({"saved": True, "name": inputs["name"], "value": inputs["value"]})
+
+
+def _handle_get_goals(_inputs: dict) -> str:
+    goals = get_goals()
+    return json.dumps({"goals": goals}, default=str)
+
+
+def _handle_delete_goal(inputs: dict) -> str:
+    delete_goal(inputs["name"])
+    return json.dumps({"deleted": inputs["name"]})
 
 
 def _handle_get_maintenance_status(_inputs: dict) -> str:
