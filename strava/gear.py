@@ -102,7 +102,11 @@ def detect_bike_type(gear: dict) -> str:
     # Name-based fallback
     if any(w in name for w in ("commut", "cargo", "city", "urban")):
         return "commuter"
-    if any(w in name for w in ("mountain", "mtb", "trail", "enduro", "xc", "hardtail", "full")):
+    if any(w in name for w in (
+        "mountain", "mtb", "trail", "enduro", "xc", "hardtail", "full",
+        "chisel", "stumpy", "stumpjumper", "hightower", "ripmo", "ripley",
+        "tallboy", "jeffsy", "scout", "roscoe", "marlin", "evo",
+    )):
         return "mtb"
     if any(w in name for w in ("gravel", "cx", "cross", "adventure", "allroad")):
         return "gravel"

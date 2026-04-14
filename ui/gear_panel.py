@@ -12,7 +12,17 @@ from db.database import (
     add_component,
     update_component,
     delete_component,
+    upsert_bike_profile,
+    get_bike_profile,
 )
+
+BIKE_TYPE_LABELS = {
+    "mtb":      "Mountain",
+    "gravel":   "Gravel",
+    "road":     "Road",
+    "commuter": "Commuter",
+}
+BIKE_TYPE_OPTIONS = list(BIKE_TYPE_LABELS.keys())
 
 
 def render_gear_panel() -> None:
@@ -91,7 +101,29 @@ def _render_bike_detail(bikes: list[dict]) -> None:
     st.metric("Total distance", f"{current_km:,.0f} km")
     st.divider()
 
-    bike_type = detect_bike_type(detail)
+    # Bike type selector — user-set profile takes precedence over auto-detection
+    profile = get_bike_profile(gear_id)
+    if profile:
+        saved_type = profile["bike_type"]
+    else:
+        saved_type = detect_bike_type(detail)
+
+    type_key = f"bike_type_sel_{gear_id}"
+
+    def _on_type_change():
+        upsert_bike_profile(gear_id, st.session_state[type_key])
+
+    st.selectbox(
+        "Bike type",
+        options=BIKE_TYPE_OPTIONS,
+        index=BIKE_TYPE_OPTIONS.index(saved_type) if saved_type in BIKE_TYPE_OPTIONS else 0,
+        format_func=lambda x: BIKE_TYPE_LABELS[x],
+        key=type_key,
+        on_change=_on_type_change,
+    )
+
+    # Use the live selectbox value (reflects any just-made change) for seeding
+    bike_type = st.session_state.get(type_key, saved_type)
     defaults = BIKE_TYPE_DEFAULTS.get(bike_type, BIKE_TYPE_DEFAULTS["road"])
     seed_default_components(gear_id, defaults, current_km)
 

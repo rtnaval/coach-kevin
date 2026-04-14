@@ -72,6 +72,12 @@ def init_db():
                 created_at          TEXT DEFAULT (datetime('now')),
                 UNIQUE(gear_id, name)
             );
+
+            CREATE TABLE IF NOT EXISTS bike_profiles (
+                gear_id     TEXT PRIMARY KEY,
+                bike_type   TEXT NOT NULL DEFAULT 'road',
+                notes       TEXT
+            );
         """)
 
 
@@ -238,6 +244,36 @@ def save_weekly_plan(week_start: str, plan_json: str):
 # Gear maintenance
 # ---------------------------------------------------------------------------
 
+def upsert_bike_profile(gear_id: str, bike_type: str, notes: str = None) -> None:
+    """Save or update a user-defined bike type for a given gear ID."""
+    with get_connection() as conn:
+        conn.execute(
+            """
+            INSERT INTO bike_profiles (gear_id, bike_type, notes)
+            VALUES (?, ?, ?)
+            ON CONFLICT(gear_id) DO UPDATE SET bike_type = excluded.bike_type,
+                                               notes = COALESCE(excluded.notes, notes)
+            """,
+            (gear_id, bike_type, notes),
+        )
+
+
+def get_bike_profile(gear_id: str) -> dict | None:
+    """Return the saved bike profile for a gear ID, or None if not set."""
+    with get_connection() as conn:
+        row = conn.execute(
+            "SELECT * FROM bike_profiles WHERE gear_id = ?", (gear_id,)
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def get_all_bike_profiles() -> dict:
+    """Return a gear_id → bike_type mapping for all saved profiles."""
+    with get_connection() as conn:
+        rows = conn.execute("SELECT gear_id, bike_type FROM bike_profiles").fetchall()
+    return {r["gear_id"]: r["bike_type"] for r in rows}
+
+
 def get_components(gear_id: str) -> list[dict]:
     """Fetch all maintenance components for a given gear ID, ordered by name."""
     with get_connection() as conn:
@@ -352,8 +388,9 @@ def get_maintenance_summary(bikes: list[dict]) -> list[dict]:
         bikes: List of gear dicts with id, name, distance_km (from Strava).
 
     Returns:
-        List of dicts, one per bike, with component statuses.
+        List of dicts, one per bike, with component statuses and bike type.
     """
+    profiles = get_all_bike_profiles()
     result = []
     for bike in bikes:
         components = get_components(bike["id"])
@@ -381,6 +418,7 @@ def get_maintenance_summary(bikes: list[dict]) -> list[dict]:
         result.append({
             "bike": bike["name"],
             "gear_id": bike["id"],
+            "bike_type": profiles.get(bike["id"], "unknown"),
             "total_km": current_km,
             "components": comp_statuses,
             "overdue": [c["component"] for c in comp_statuses if c["status"] == "overdue"],
