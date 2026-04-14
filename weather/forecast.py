@@ -1,6 +1,7 @@
 """
 Weather forecast via Open-Meteo (free, no API key required).
-Location is read from .env — never hardcoded.
+Default location is read from .env — never hardcoded.
+Optional lat/lon override supported for zip code lookups.
 """
 
 import os
@@ -10,14 +11,17 @@ from dotenv import load_dotenv
 load_dotenv()
 
 OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
+NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 
 
-def get_forecast(days: int = 7) -> list[dict]:
+def get_forecast(days: int = 7, lat: float = None, lon: float = None) -> list[dict]:
     """
     Fetch a daily weather forecast for the configured location.
 
     Args:
         days: Number of days to forecast (1–16).
+        lat: Optional latitude override. If omitted, reads WEATHER_LAT from .env.
+        lon: Optional longitude override. If omitted, reads WEATHER_LON from .env.
 
     Returns:
         List of daily forecast dicts, one per day:
@@ -36,11 +40,11 @@ def get_forecast(days: int = 7) -> list[dict]:
             "ride_notes": str,            # human-readable reason
         }
     """
-    lat = os.getenv("WEATHER_LAT")
-    lon = os.getenv("WEATHER_LON")
-
-    if not lat or not lon:
-        raise ValueError("WEATHER_LAT and WEATHER_LON must be set in .env")
+    if lat is None or lon is None:
+        lat = os.getenv("WEATHER_LAT")
+        lon = os.getenv("WEATHER_LON")
+        if not lat or not lon:
+            raise ValueError("WEATHER_LAT and WEATHER_LON must be set in .env")
 
     params = {
         "latitude": lat,
@@ -102,6 +106,33 @@ def get_forecast(days: int = 7) -> list[dict]:
         })
 
     return forecasts
+
+
+def geocode_zip(zip_code: str) -> tuple[float, float]:
+    """
+    Convert a US ZIP code to (lat, lon) via Nominatim (free, no API key).
+
+    Args:
+        zip_code: US postal code string (e.g. "98101").
+
+    Returns:
+        Tuple of (latitude, longitude) as floats.
+
+    Raises:
+        ValueError: If the ZIP code is not found.
+        requests.HTTPError: On network errors.
+    """
+    response = requests.get(
+        NOMINATIM_URL,
+        params={"postalcode": zip_code, "countrycodes": "us", "format": "json", "limit": 1},
+        headers={"User-Agent": "CoachKevin/1.0 (training-scheduler)"},
+        timeout=5,
+    )
+    response.raise_for_status()
+    results = response.json()
+    if not results:
+        raise ValueError(f"Could not find location for ZIP code: {zip_code}")
+    return float(results[0]["lat"]), float(results[0]["lon"])
 
 
 def summarize_ride_days(forecast: list[dict]) -> str:

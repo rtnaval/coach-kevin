@@ -158,6 +158,15 @@ Agent adjusts dynamically based on Strava load + Google Calendar availability.
 - Google Calendar: will create a dedicated "Training" calendar
 - Workouts: cycling (road/MTB/gravel) + climbing gym (bouldering, top rope, weights)
 
+### [2026-04-13] — Bug fixes (code review)
+- **FIXED** `calendar_api/reader.py`: month-overflow crash (`now.replace(day=...)` → `timedelta`)
+- **FIXED** `calendar_api/reader.py`: `.seconds` → `.total_seconds()` on timedelta durations
+- **FIXED** `calendar_api/reader.py`: free windows now computed in Pacific time (was UTC — off by 7-8 hrs)
+- **FIXED** `strava/auth.py`: rotated refresh tokens now persisted to `data/strava_token.json`
+- **FIXED** `db/database.py`: activity dates normalized to `YYYY-MM-DD` on insert; compliance query updated to match
+- **FIXED** `ui/app.py` + `weather/forecast.py`: zip override now geocodes via Nominatim and passes lat/lon to forecast
+- **ADDED** `agent/core.py`: prompt caching on system prompt + tool definitions
+
 ### [2026-04-13] — Phase 1 complete (scaffold)
 - Created full project directory structure
 - `requirements.txt`, `.env.example`, `.gitignore` in place

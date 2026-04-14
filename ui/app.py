@@ -11,7 +11,7 @@ from dotenv import load_dotenv
 from streamlit_lottie import st_lottie
 from agent.core import run_agent
 from db.database import init_db
-from weather.forecast import get_forecast
+from weather.forecast import get_forecast, geocode_zip
 from strava.activities import get_recent_activities
 from strava.fitness import estimate_training_load
 
@@ -163,11 +163,13 @@ with st.sidebar:
     if refresh_weather or st.session_state.weather_cache is None:
         with st.spinner("Loading forecast..."):
             try:
+                # FIX: actually use the zip override — geocode it to lat/lon and pass
+                # to get_forecast. Previously always used the .env lat/lon regardless.
                 if zip_override and zip_override != os.getenv("ZIP_CODE", ""):
-                    st.session_state.pending_message = (
-                        f"What's the weather like for training this week near zip code {zip_override}?"
-                    )
-                st.session_state.weather_cache = get_forecast(7)
+                    lat, lon = geocode_zip(zip_override)
+                    st.session_state.weather_cache = get_forecast(7, lat=lat, lon=lon)
+                else:
+                    st.session_state.weather_cache = get_forecast(7)
             except Exception as e:
                 st.error(f"Weather unavailable: {e}")
 

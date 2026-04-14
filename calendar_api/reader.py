@@ -2,9 +2,14 @@
 Read events from Google Calendar to determine availability.
 """
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 from googleapiclient.discovery import build
 from calendar_api.auth import get_credentials
+
+LOCAL_TZ = ZoneInfo("America/Los_Angeles")
+TRAINING_START_HOUR = 6
+TRAINING_END_HOUR = 21
 
 
 def get_busy_slots(days_ahead: int = 7) -> list[dict]:
@@ -22,12 +27,12 @@ def get_busy_slots(days_ahead: int = 7) -> list[dict]:
     service = build("calendar", "v3", credentials=creds)
 
     now = datetime.now(timezone.utc)
-    time_min = now.isoformat()
-    time_max = now.replace(day=now.day + days_ahead).isoformat()
+    # FIX: was now.replace(day=now.day + days_ahead) which crashes near month-end
+    time_max = now + timedelta(days=days_ahead)
 
     body = {
-        "timeMin": time_min,
-        "timeMax": time_max,
+        "timeMin": now.isoformat(),
+        "timeMax": time_max.isoformat(),
         "items": [{"id": "primary"}],
     }
 
@@ -45,7 +50,7 @@ def get_busy_slots(days_ahead: int = 7) -> list[dict]:
 
 def get_free_windows(days_ahead: int = 7, min_duration_hours: float = 1.0) -> list[dict]:
     """
-    Return free windows of at least min_duration_hours within training hours (6am–9pm).
+    Return free windows of at least min_duration_hours within training hours (6am–9pm local).
 
     Args:
         days_ahead: Days to scan ahead.
@@ -54,40 +59,42 @@ def get_free_windows(days_ahead: int = 7, min_duration_hours: float = 1.0) -> li
     Returns:
         List of dicts: [{"date": str (YYYY-MM-DD), "start": datetime, "end": datetime, "hours": float}, ...]
     """
-    from datetime import timedelta
-
     busy = get_busy_slots(days_ahead)
     windows = []
 
-    now = datetime.now(timezone.utc)
-    training_start_hour = 6
-    training_end_hour = 21
+    # FIX: derive today in local time, not UTC
+    today = datetime.now(LOCAL_TZ).date()
 
     for day_offset in range(days_ahead):
-        day = now.date() + timedelta(days=day_offset)
-        day_start = datetime(day.year, day.month, day.day, training_start_hour, 0, tzinfo=timezone.utc)
-        day_end = datetime(day.year, day.month, day.day, training_end_hour, 0, tzinfo=timezone.utc)
+        day = today + timedelta(days=day_offset)
+        # FIX: training hour boundaries in local time (was UTC — offset by 7-8 hours)
+        day_start = datetime(day.year, day.month, day.day, TRAINING_START_HOUR, 0, tzinfo=LOCAL_TZ)
+        day_end   = datetime(day.year, day.month, day.day, TRAINING_END_HOUR,   0, tzinfo=LOCAL_TZ)
 
         day_busy = sorted(
-            [b for b in busy if b["start"].date() == day],
+            [b for b in busy if b["start"].astimezone(LOCAL_TZ).date() == day],
             key=lambda x: x["start"],
         )
 
         cursor = day_start
         for block in day_busy:
-            if block["start"] > cursor:
-                duration_h = (block["start"] - cursor).seconds / 3600
+            block_start = block["start"].astimezone(LOCAL_TZ)
+            block_end   = block["end"].astimezone(LOCAL_TZ)
+            if block_start > cursor:
+                # FIX: was .seconds which truncates at 86399 — use .total_seconds()
+                duration_h = (block_start - cursor).total_seconds() / 3600
                 if duration_h >= min_duration_hours:
                     windows.append({
                         "date": str(day),
                         "start": cursor,
-                        "end": block["start"],
+                        "end": block_start,
                         "hours": round(duration_h, 2),
                     })
-            cursor = max(cursor, block["end"])
+            cursor = max(cursor, block_end)
 
         if cursor < day_end:
-            duration_h = (day_end - cursor).seconds / 3600
+            # FIX: was .seconds
+            duration_h = (day_end - cursor).total_seconds() / 3600
             if duration_h >= min_duration_hours:
                 windows.append({
                     "date": str(day),

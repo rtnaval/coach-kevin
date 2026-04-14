@@ -71,6 +71,15 @@ def upsert_activities(activities: list[dict]):
     Args:
         activities: List of dicts from strava.activities.get_recent_activities().
     """
+    # FIX: normalize date to YYYY-MM-DD so compliance date queries work correctly.
+    # Strava returns start_date_local as a full ISO datetime string; we only need the date.
+    rows = []
+    for act in activities:
+        row = dict(act)
+        if row.get("date"):
+            row["date"] = row["date"][:10]
+        rows.append(row)
+
     with get_connection() as conn:
         conn.executemany("""
             INSERT OR REPLACE INTO activities
@@ -79,7 +88,7 @@ def upsert_activities(activities: list[dict]):
             VALUES
                 (:id, :name, :sport_type, :date, :distance_km, :moving_time_min,
                  :elevation_m, :avg_hr, :max_hr, :relative_effort)
-        """, activities)
+        """, rows)
 
 
 def save_planned_workouts(workouts: list[dict], calendar_events: list[dict]):
@@ -156,12 +165,14 @@ def check_compliance(start_date: str = None, end_date: str = None) -> dict:
 
     planned = get_planned_workouts(start_date, end_date)
 
+    # FIX: activities.date is stored as YYYY-MM-DD; query with plain date strings.
+    # Previously used "T00:00:00Z" / "T23:59:59Z" suffixes which never matched.
     with get_connection() as conn:
         actual_rows = conn.execute("""
             SELECT * FROM activities
             WHERE date BETWEEN ? AND ?
             ORDER BY date
-        """, (start_date + "T00:00:00Z", end_date + "T23:59:59Z")).fetchall()
+        """, (start_date, end_date)).fetchall()
 
     actual = [dict(r) for r in actual_rows]
 

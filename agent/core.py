@@ -17,6 +17,13 @@ MODEL = "claude-sonnet-4-6"
 MAX_TOKENS = 4096
 MAX_TOOL_ROUNDS = 10  # safety limit to prevent infinite loops
 
+# Prompt cache: mark the last tool spec so the system prompt + all tools are cached
+# together as a single cache block. The system prompt changes at most once per day.
+_TOOLS_WITH_CACHE = [
+    *TOOL_SPECS[:-1],
+    {**TOOL_SPECS[-1], "cache_control": {"type": "ephemeral"}},
+]
+
 
 def run_agent(conversation_history: list[dict]) -> tuple[str, list[dict]]:
     """
@@ -48,8 +55,14 @@ def run_agent(conversation_history: list[dict]) -> tuple[str, list[dict]]:
             response = client.messages.create(
                 model=MODEL,
                 max_tokens=MAX_TOKENS,
-                system=system_prompt,
-                tools=TOOL_SPECS,
+                # Prompt caching: the system block and all tool definitions are cached.
+                # On cache hit this cuts both latency and token cost for the static content.
+                system=[{
+                    "type": "text",
+                    "text": system_prompt,
+                    "cache_control": {"type": "ephemeral"},
+                }],
+                tools=_TOOLS_WITH_CACHE,
                 messages=messages,
             )
         except anthropic.AuthenticationError:
