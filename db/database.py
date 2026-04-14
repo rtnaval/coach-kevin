@@ -88,7 +88,8 @@ def init_db():
                 name        TEXT PRIMARY KEY,
                 value       TEXT NOT NULL,
                 notes       TEXT,
-                updated_at  TEXT DEFAULT (datetime('now'))
+                updated_at  TEXT DEFAULT (datetime('now')),
+                deleted_at  TEXT
             );
         """)
 
@@ -280,30 +281,34 @@ def set_goal(name: str, value: str, notes: str = None) -> None:
     with get_connection() as conn:
         conn.execute(
             """
-            INSERT INTO goals (name, value, notes, updated_at)
-            VALUES (?, ?, ?, datetime('now'))
+            INSERT INTO goals (name, value, notes, updated_at, deleted_at)
+            VALUES (?, ?, ?, datetime('now'), NULL)
             ON CONFLICT(name) DO UPDATE SET
                 value      = excluded.value,
                 notes      = COALESCE(excluded.notes, notes),
-                updated_at = datetime('now')
+                updated_at = datetime('now'),
+                deleted_at = NULL
             """,
             (name, value, notes),
         )
 
 
 def get_goals() -> list[dict]:
-    """Return all saved goals ordered by name."""
+    """Return all active (non-deleted) goals ordered by name."""
     with get_connection() as conn:
         rows = conn.execute(
-            "SELECT name, value, notes, updated_at FROM goals ORDER BY name"
+            "SELECT name, value, notes, updated_at FROM goals WHERE deleted_at IS NULL ORDER BY name"
         ).fetchall()
     return [dict(r) for r in rows]
 
 
 def delete_goal(name: str) -> None:
-    """Remove a goal by name."""
+    """Soft-delete a goal by name (sets deleted_at, row is preserved)."""
     with get_connection() as conn:
-        conn.execute("DELETE FROM goals WHERE name = ?", (name,))
+        conn.execute(
+            "UPDATE goals SET deleted_at = datetime('now') WHERE name = ?",
+            (name,),
+        )
 
 
 def upsert_bike_profile(gear_id: str, bike_type: str, notes: str = None) -> None:
