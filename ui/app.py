@@ -97,7 +97,7 @@ with st.sidebar:
     st.divider()
 
     # --- Quick Actions ---
-    with st.expander("Quick Actions", expanded=True):
+    with st.expander("Quick Actions", expanded=False):
         if st.button("Plan my week", use_container_width=True):
             st.session_state.pending_message = "Plan my training week based on my Strava data, calendar availability, and weather."
         if st.button("How am I doing?", use_container_width=True):
@@ -112,7 +112,7 @@ with st.sidebar:
             st.session_state.pending_message = "Check my compliance with last week's training plan against my actual Strava activities."
 
     # --- Fitness Load ---
-    with st.expander("Training Load", expanded=True):
+    with st.expander("Training Load", expanded=False):
         if st.button("Refresh load", use_container_width=True) or st.session_state.load_cache is None:
             with st.spinner("Loading..."):
                 try:
@@ -143,7 +143,7 @@ with st.sidebar:
             st.caption(f"{trend_icon} Trend: {load['load_trend'].capitalize()}")
 
     # --- Weather Strip ---
-    with st.expander("7-Day Forecast", expanded=True):
+    with st.expander("7-Day Forecast", expanded=False):
         zip_override = st.text_input(
             "Location zip code",
             value=os.getenv("ZIP_CODE", ""),
