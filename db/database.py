@@ -91,6 +91,29 @@ def init_db():
                 updated_at  TEXT DEFAULT (datetime('now')),
                 deleted_at  TEXT
             );
+
+            CREATE TABLE IF NOT EXISTS event_plans (
+                id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                name        TEXT NOT NULL,
+                event_date  TEXT NOT NULL,
+                start_date  TEXT NOT NULL,
+                total_weeks INTEGER NOT NULL,
+                notes       TEXT,
+                created_at  TEXT DEFAULT (datetime('now')),
+                deleted_at  TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS event_plan_weeks (
+                id              INTEGER PRIMARY KEY AUTOINCREMENT,
+                event_plan_id   INTEGER NOT NULL REFERENCES event_plans(id),
+                week_number     INTEGER NOT NULL,
+                week_start      TEXT NOT NULL,
+                phase           TEXT NOT NULL,
+                focus           TEXT,
+                weekly_plan_id  INTEGER REFERENCES weekly_plans(id),
+                created_at      TEXT DEFAULT (datetime('now')),
+                UNIQUE(event_plan_id, week_number)
+            );
         """)
 
 
@@ -521,6 +544,105 @@ def get_maintenance_summary(bikes: list[dict]) -> list[dict]:
             "due_soon": [c["component"] for c in comp_statuses if c["status"] == "due_soon"],
         })
     return result
+
+
+# ---------------------------------------------------------------------------
+# Event plans
+# ---------------------------------------------------------------------------
+
+def create_event_plan(name: str, event_date: str, start_date: str, weeks: list[dict], notes: str = None) -> int:
+    """
+    Create a new event plan and its week skeleton in one transaction.
+
+    Args:
+        name:       Human name, e.g. "Levi's GranFondo 2026"
+        event_date: "YYYY-MM-DD"
+        start_date: "YYYY-MM-DD" — first Monday of training
+        weeks:      List of dicts with keys: week_number (int), week_start (str),
+                    phase (str: base/build/peak/taper), focus (str, optional)
+        notes:      Optional free-text notes
+
+    Returns:
+        The new event_plan id.
+    """
+    total_weeks = len(weeks)
+    with get_connection() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO event_plans (name, event_date, start_date, total_weeks, notes)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (name, event_date, start_date, total_weeks, notes),
+        )
+        plan_id = cur.lastrowid
+        conn.executemany(
+            """
+            INSERT OR IGNORE INTO event_plan_weeks
+                (event_plan_id, week_number, week_start, phase, focus)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            [(plan_id, w["week_number"], w["week_start"], w["phase"], w.get("focus")) for w in weeks],
+        )
+    return plan_id
+
+
+def get_event_plans(include_deleted: bool = False) -> list[dict]:
+    """Return all event plans, newest first."""
+    with get_connection() as conn:
+        rows = conn.execute(
+            """
+            SELECT * FROM event_plans
+            WHERE (? OR deleted_at IS NULL)
+            ORDER BY event_date ASC
+            """,
+            (include_deleted,),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def get_event_plan(plan_id: int) -> dict | None:
+    """Return a single event plan with its full week list."""
+    with get_connection() as conn:
+        row = conn.execute(
+            "SELECT * FROM event_plans WHERE id = ?", (plan_id,)
+        ).fetchone()
+        if not row:
+            return None
+        plan = dict(row)
+        weeks = conn.execute(
+            """
+            SELECT epw.*, wp.week_start AS pushed_week_start
+            FROM event_plan_weeks epw
+            LEFT JOIN weekly_plans wp ON wp.id = epw.weekly_plan_id
+            WHERE epw.event_plan_id = ?
+            ORDER BY epw.week_number
+            """,
+            (plan_id,),
+        ).fetchall()
+    plan["weeks"] = [dict(w) for w in weeks]
+    return plan
+
+
+def link_weekly_plan_to_event(plan_id: int, week_number: int, weekly_plan_id: int) -> None:
+    """Attach a pushed weekly_plan to its event_plan week row."""
+    with get_connection() as conn:
+        conn.execute(
+            """
+            UPDATE event_plan_weeks
+            SET weekly_plan_id = ?
+            WHERE event_plan_id = ? AND week_number = ?
+            """,
+            (weekly_plan_id, plan_id, week_number),
+        )
+
+
+def delete_event_plan(plan_id: int) -> None:
+    """Soft-delete an event plan."""
+    with get_connection() as conn:
+        conn.execute(
+            "UPDATE event_plans SET deleted_at = datetime('now') WHERE id = ?",
+            (plan_id,),
+        )
 
 
 # ---------------------------------------------------------------------------

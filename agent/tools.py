@@ -10,7 +10,7 @@ from strava.gear import get_athlete_bikes
 from calendar_api.reader import get_free_windows
 from calendar_api.writer import push_weekly_plan
 from weather.forecast import get_forecast, summarize_ride_days
-from db.database import save_planned_workouts, check_compliance, upsert_activities, get_maintenance_summary, set_goal, get_goals, delete_goal, save_weekly_plan, get_last_plan
+from db.database import save_planned_workouts, check_compliance, upsert_activities, get_maintenance_summary, set_goal, get_goals, delete_goal, save_weekly_plan, get_last_plan, create_event_plan, get_event_plans, get_event_plan, delete_event_plan
 
 # ---------------------------------------------------------------------------
 # Tool specs (passed to Claude API)
@@ -193,6 +193,74 @@ TOOL_SPECS = [
         },
     },
     {
+        "name": "create_event_plan",
+        "description": (
+            "Create a multi-week event training plan. Call this when the athlete names a target "
+            "event — a race, gran fondo, bikepacking trip, or any date-anchored goal. "
+            "Generate the full week skeleton (week_number, week_start, phase, focus) "
+            "from start_date to event_date, then save it. Phases are typically: "
+            "base → build → peak → taper. Week count is derived from the dates — no cap."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string", "description": "Plan name, e.g. 'Levi GranFondo 2026'."},
+                "event_date": {"type": "string", "description": "Event date in YYYY-MM-DD format."},
+                "start_date": {"type": "string", "description": "First Monday of training in YYYY-MM-DD format."},
+                "notes": {"type": "string", "description": "Optional context about the event."},
+                "weeks": {
+                    "type": "array",
+                    "description": "One entry per week from start to event.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "week_number": {"type": "integer", "description": "1-indexed week number."},
+                            "week_start": {"type": "string", "description": "Monday date for this week YYYY-MM-DD."},
+                            "phase": {"type": "string", "description": "base, build, peak, or taper."},
+                            "focus": {"type": "string", "description": "One-line training focus for the week."},
+                        },
+                        "required": ["week_number", "week_start", "phase"],
+                    },
+                },
+            },
+            "required": ["name", "event_date", "start_date", "weeks"],
+        },
+    },
+    {
+        "name": "get_event_plans",
+        "description": (
+            "Retrieve all active event training plans. Use this at the start of any "
+            "planning session to see upcoming events and where the athlete is in each plan."
+        ),
+        "input_schema": {"type": "object", "properties": {}, "required": []},
+    },
+    {
+        "name": "get_event_plan",
+        "description": (
+            "Retrieve a single event plan with its full week-by-week breakdown. "
+            "Use this when generating the current week's workout — it tells you "
+            "the phase and focus for this specific week."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "plan_id": {"type": "integer", "description": "The event plan ID from get_event_plans."},
+            },
+            "required": ["plan_id"],
+        },
+    },
+    {
+        "name": "delete_event_plan",
+        "description": "Soft-delete an event plan when the athlete cancels or completes the event.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "plan_id": {"type": "integer", "description": "The event plan ID to delete."},
+            },
+            "required": ["plan_id"],
+        },
+    },
+    {
         "name": "get_maintenance_status",
         "description": (
             "Fetch maintenance status for all the athlete's bikes. "
@@ -235,6 +303,14 @@ def handle_tool_call(tool_name: str, tool_input: dict) -> str:
         return _handle_get_goals(tool_input)
     elif tool_name == "delete_goal":
         return _handle_delete_goal(tool_input)
+    elif tool_name == "create_event_plan":
+        return _handle_create_event_plan(tool_input)
+    elif tool_name == "get_event_plans":
+        return _handle_get_event_plans(tool_input)
+    elif tool_name == "get_event_plan":
+        return _handle_get_event_plan(tool_input)
+    elif tool_name == "delete_event_plan":
+        return _handle_delete_event_plan(tool_input)
     elif tool_name == "get_maintenance_status":
         return _handle_get_maintenance_status(tool_input)
     else:
@@ -319,6 +395,34 @@ def _handle_get_goals(_inputs: dict) -> str:
 def _handle_delete_goal(inputs: dict) -> str:
     delete_goal(inputs["name"])
     return json.dumps({"deleted": inputs["name"]})
+
+
+def _handle_create_event_plan(inputs: dict) -> str:
+    plan_id = create_event_plan(
+        name=inputs["name"],
+        event_date=inputs["event_date"],
+        start_date=inputs["start_date"],
+        weeks=inputs["weeks"],
+        notes=inputs.get("notes"),
+    )
+    return json.dumps({"created": True, "plan_id": plan_id, "total_weeks": len(inputs["weeks"])})
+
+
+def _handle_get_event_plans(_inputs: dict) -> str:
+    plans = get_event_plans()
+    return json.dumps({"event_plans": plans}, default=str)
+
+
+def _handle_get_event_plan(inputs: dict) -> str:
+    plan = get_event_plan(inputs["plan_id"])
+    if not plan:
+        return json.dumps({"error": f"No event plan with id {inputs['plan_id']}"})
+    return json.dumps(plan, default=str)
+
+
+def _handle_delete_event_plan(inputs: dict) -> str:
+    delete_event_plan(inputs["plan_id"])
+    return json.dumps({"deleted": True, "plan_id": inputs["plan_id"]})
 
 
 def _handle_get_maintenance_status(_inputs: dict) -> str:
