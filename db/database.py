@@ -244,13 +244,42 @@ def check_compliance(start_date: str = None, end_date: str = None) -> dict:
     }
 
 
-def save_weekly_plan(week_start: str, plan_json: str):
+def save_weekly_plan(week_start: str, plan_json: str) -> None:
     """Persist a generated weekly plan as a JSON blob."""
     with get_connection() as conn:
         conn.execute(
             "INSERT INTO weekly_plans (week_start, plan_json) VALUES (?, ?)",
             (week_start, plan_json),
         )
+
+
+def get_last_plan() -> dict | None:
+    """
+    Return the most recently saved weekly plan with its compliance summary.
+    Returns None if no plan has been saved yet.
+    """
+    with get_connection() as conn:
+        row = conn.execute(
+            "SELECT * FROM weekly_plans ORDER BY created_at DESC LIMIT 1"
+        ).fetchone()
+
+    if not row:
+        return None
+
+    plan = dict(row)
+
+    # Attach compliance for this plan's week
+    compliance = check_compliance(
+        start_date=plan["week_start"],
+        end_date=str(date.fromisoformat(plan["week_start"]) + timedelta(days=6)),
+    )
+
+    return {
+        "week_start": plan["week_start"],
+        "created_at": plan["created_at"],
+        "workouts": json.loads(plan["plan_json"]),
+        "compliance": compliance,
+    }
 
 
 # ---------------------------------------------------------------------------

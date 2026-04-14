@@ -10,7 +10,7 @@ from strava.gear import get_athlete_bikes
 from calendar_api.reader import get_free_windows
 from calendar_api.writer import push_weekly_plan
 from weather.forecast import get_forecast, summarize_ride_days
-from db.database import save_planned_workouts, check_compliance, upsert_activities, get_maintenance_summary, set_goal, get_goals, delete_goal
+from db.database import save_planned_workouts, check_compliance, upsert_activities, get_maintenance_summary, set_goal, get_goals, delete_goal, save_weekly_plan, get_last_plan
 
 # ---------------------------------------------------------------------------
 # Tool specs (passed to Claude API)
@@ -127,6 +127,19 @@ TOOL_SPECS = [
         },
     },
     {
+        "name": "get_last_plan",
+        "description": (
+            "Retrieve the most recently pushed training plan and its compliance summary. "
+            "Call this at the start of a new planning session to understand what was "
+            "recommended last time and how well the athlete followed it."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+        },
+    },
+    {
         "name": "set_goal",
         "description": (
             "Save or update a training goal so it persists across sessions. "
@@ -214,6 +227,8 @@ def handle_tool_call(tool_name: str, tool_input: dict) -> str:
         return _handle_push_to_calendar(tool_input)
     elif tool_name == "check_compliance":
         return _handle_check_compliance(tool_input)
+    elif tool_name == "get_last_plan":
+        return _handle_get_last_plan(tool_input)
     elif tool_name == "set_goal":
         return _handle_set_goal(tool_input)
     elif tool_name == "get_goals":
@@ -263,8 +278,13 @@ def _handle_push_to_calendar(inputs: dict) -> str:
     workouts = inputs.get("workouts", [])
     created = push_weekly_plan(workouts)
 
-    # Save to SQLite for compliance tracking
+    # Save individual workouts for compliance tracking
     save_planned_workouts(workouts, created)
+
+    # Save full plan to weekly_plans for session continuity
+    if workouts:
+        week_start = min(w["date"] for w in workouts)
+        save_weekly_plan(week_start, json.dumps(workouts))
 
     return json.dumps({
         "created_count": len(created),
@@ -277,6 +297,13 @@ def _handle_check_compliance(inputs: dict) -> str:
     end = inputs.get("end_date")
     result = check_compliance(start_date=start, end_date=end)
     return json.dumps(result, default=str)
+
+
+def _handle_get_last_plan(_inputs: dict) -> str:
+    plan = get_last_plan()
+    if not plan:
+        return json.dumps({"plan": None, "message": "No saved plan found."})
+    return json.dumps(plan, default=str)
 
 
 def _handle_set_goal(inputs: dict) -> str:
