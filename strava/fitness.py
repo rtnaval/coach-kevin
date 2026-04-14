@@ -85,6 +85,7 @@ def estimate_training_load(activities: list[dict]) -> dict:
 
     weekly_load = 0
     weekly_distance_km = 0.0
+    weekly_elevation_m = 0.0
     four_week_load = 0
     first_two_weeks_load = 0  # weeks 3-4 ago
     second_two_weeks_load = 0  # weeks 1-2 ago
@@ -97,9 +98,10 @@ def estimate_training_load(activities: list[dict]) -> dict:
 
         re = act.get("relative_effort") or 0
 
-        # Distance uses Mon–Sun calendar week, not rolling 7 days
+        # Distance and elevation use Mon–Sun calendar week, not rolling 7 days
         if act_date >= week_start:
             weekly_distance_km += act.get("distance_km", 0) or 0
+            weekly_elevation_m  += act.get("elevation_m",  0) or 0
 
         if re == 0:
             continue
@@ -125,6 +127,7 @@ def estimate_training_load(activities: list[dict]) -> dict:
     return {
         "weekly_load": weekly_load,
         "weekly_distance_km": round(weekly_distance_km, 1),
+        "weekly_elevation_m": round(weekly_elevation_m),
         "four_week_load": four_week_load,
         "avg_weekly_load": avg_weekly_load,
         "load_trend": trend,
