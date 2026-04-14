@@ -78,6 +78,11 @@ def init_db():
                 bike_type   TEXT NOT NULL DEFAULT 'road',
                 notes       TEXT
             );
+
+            CREATE TABLE IF NOT EXISTS user_settings (
+                key     TEXT PRIMARY KEY,
+                value   TEXT NOT NULL
+            );
         """)
 
 
@@ -243,6 +248,25 @@ def save_weekly_plan(week_start: str, plan_json: str):
 # ---------------------------------------------------------------------------
 # Gear maintenance
 # ---------------------------------------------------------------------------
+
+def get_setting(key: str, default: str = None) -> str | None:
+    """Retrieve a user setting by key, returning default if not set."""
+    with get_connection() as conn:
+        row = conn.execute(
+            "SELECT value FROM user_settings WHERE key = ?", (key,)
+        ).fetchone()
+    return row["value"] if row else default
+
+
+def set_setting(key: str, value: str) -> None:
+    """Save or update a user setting."""
+    with get_connection() as conn:
+        conn.execute(
+            "INSERT INTO user_settings (key, value) VALUES (?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            (key, value),
+        )
+
 
 def upsert_bike_profile(gear_id: str, bike_type: str, notes: str = None) -> None:
     """Save or update a user-defined bike type for a given gear ID."""

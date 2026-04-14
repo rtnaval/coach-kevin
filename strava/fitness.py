@@ -82,19 +82,24 @@ def estimate_training_load(activities: list[dict]) -> dict:
     two_weeks_ago = now - timedelta(days=14)
 
     weekly_load = 0
+    weekly_distance_km = 0.0
     four_week_load = 0
     first_two_weeks_load = 0  # weeks 3-4 ago
     second_two_weeks_load = 0  # weeks 1-2 ago
 
     for act in activities:
-        if not act.get("relative_effort"):
-            continue
         try:
             act_date = datetime.fromisoformat(act["date"].replace("Z", "+00:00"))
         except (ValueError, AttributeError):
             continue
 
-        re = act["relative_effort"]
+        re = act.get("relative_effort") or 0
+
+        if act_date >= week_ago:
+            weekly_distance_km += act.get("distance_km", 0) or 0
+
+        if re == 0:
+            continue
 
         if act_date >= four_weeks_ago:
             four_week_load += re
@@ -116,6 +121,7 @@ def estimate_training_load(activities: list[dict]) -> dict:
 
     return {
         "weekly_load": weekly_load,
+        "weekly_distance_km": round(weekly_distance_km, 1),
         "four_week_load": four_week_load,
         "avg_weekly_load": avg_weekly_load,
         "load_trend": trend,

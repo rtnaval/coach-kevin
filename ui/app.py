@@ -11,6 +11,7 @@ from dotenv import load_dotenv
 from streamlit_lottie import st_lottie
 from agent.core import run_agent
 from ui.gear_panel import render_gear_panel
+from ui.metrics_carousel import render_metrics_carousel
 from db.database import init_db
 from weather.forecast import get_forecast, geocode_zip
 from strava.activities import get_recent_activities
@@ -65,22 +66,6 @@ def _friendly_error(err: str) -> str:
     return f"Something went wrong: {err}"
 
 
-def _overtraining_status(load: dict) -> tuple[str, str] | None:
-    """
-    Return (level, message) if training load is elevated, else None.
-    Levels: "warning" (>20% above avg), "danger" (>40% above avg).
-    """
-    weekly = load.get("weekly_load", 0)
-    avg = load.get("avg_weekly_load", 0)
-    if avg == 0:
-        return None
-    ratio = weekly / avg
-    if ratio > 1.4:
-        return ("danger", f"Load is {round((ratio-1)*100)}% above your 4-week average — high overtraining risk. Prioritize recovery.")
-    if ratio > 1.2:
-        return ("warning", f"Load is {round((ratio-1)*100)}% above your 4-week average — keep this week moderate.")
-    return None
-
 
 # ---------------------------------------------------------------------------
 # Sidebar
@@ -112,9 +97,9 @@ with st.sidebar:
         if st.button("Did I stick to my plan?", use_container_width=True):
             st.session_state.pending_message = "Check my compliance with last week's training plan against my actual Strava activities."
 
-    # --- Fitness Load ---
-    with st.expander("Training Load", expanded=False):
-        if st.button("Refresh load", use_container_width=True) or st.session_state.load_cache is None:
+    # --- Metrics carousel (Training Load / Fitness est. / Weekly Distance) ---
+    with st.expander("Metrics", expanded=False):
+        if st.button("Refresh", key="refresh_load", use_container_width=True) or st.session_state.load_cache is None:
             with st.spinner("Loading..."):
                 try:
                     acts = get_recent_activities(20)
@@ -128,20 +113,7 @@ with st.sidebar:
                     st.error(f"Could not load training data: {e}")
 
         if st.session_state.load_cache:
-            load = st.session_state.load_cache
-            trend_icon = {"building": "📈", "maintaining": "➡️", "declining": "📉"}.get(load["load_trend"], "")
-
-            ot = _overtraining_status(load)
-            if ot:
-                level, msg = ot
-                if level == "danger":
-                    st.error(f"⚠️ {msg}")
-                else:
-                    st.warning(f"⚡ {msg}")
-
-            st.metric("This week", load["weekly_load"], help="Relative Effort sum — last 7 days")
-            st.metric("4-week avg", load["avg_weekly_load"])
-            st.caption(f"{trend_icon} Trend: {load['load_trend'].capitalize()}")
+            render_metrics_carousel(st.session_state.load_cache)
 
     # --- Weather Strip ---
     with st.expander("7-Day Forecast", expanded=False):
