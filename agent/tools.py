@@ -4,7 +4,12 @@ Each tool is defined as an Anthropic tool spec + a corresponding handler functio
 """
 
 import json
+import logging
+
+import config  # noqa: F401 — ensures .env loaded and logging configured
 from strava.activities import get_recent_activities
+
+logger = logging.getLogger(__name__)
 from strava.fitness import get_hr_zones, get_athlete_stats, estimate_training_load
 from strava.gear import get_athlete_bikes
 from calendar_api.reader import get_free_windows
@@ -281,40 +286,19 @@ TOOL_SPECS = [
 # Tool handlers
 # ---------------------------------------------------------------------------
 
+_TOOL_HANDLERS: dict = {}  # populated after handler definitions below
+
+
 def handle_tool_call(tool_name: str, tool_input: dict) -> str:
     """
     Dispatch a tool call from the agent and return the result as a JSON string.
     """
-    if tool_name == "get_strava_summary":
-        return _handle_get_strava_summary(tool_input)
-    elif tool_name == "get_calendar_availability":
-        return _handle_get_calendar_availability(tool_input)
-    elif tool_name == "get_weather_forecast":
-        return _handle_get_weather_forecast(tool_input)
-    elif tool_name == "push_to_calendar":
-        return _handle_push_to_calendar(tool_input)
-    elif tool_name == "check_compliance":
-        return _handle_check_compliance(tool_input)
-    elif tool_name == "get_last_plan":
-        return _handle_get_last_plan(tool_input)
-    elif tool_name == "set_goal":
-        return _handle_set_goal(tool_input)
-    elif tool_name == "get_goals":
-        return _handle_get_goals(tool_input)
-    elif tool_name == "delete_goal":
-        return _handle_delete_goal(tool_input)
-    elif tool_name == "create_event_plan":
-        return _handle_create_event_plan(tool_input)
-    elif tool_name == "get_event_plans":
-        return _handle_get_event_plans(tool_input)
-    elif tool_name == "get_event_plan":
-        return _handle_get_event_plan(tool_input)
-    elif tool_name == "delete_event_plan":
-        return _handle_delete_event_plan(tool_input)
-    elif tool_name == "get_maintenance_status":
-        return _handle_get_maintenance_status(tool_input)
-    else:
+    handler = _TOOL_HANDLERS.get(tool_name)
+    if handler is None:
+        logger.error("Unknown tool requested: %s", tool_name)
         return json.dumps({"error": f"Unknown tool: {tool_name}"})
+    logger.debug("Dispatching tool: %s", tool_name)
+    return handler(tool_input)
 
 
 def _handle_get_strava_summary(inputs: dict) -> str:
@@ -429,3 +413,25 @@ def _handle_get_maintenance_status(_inputs: dict) -> str:
     bikes = get_athlete_bikes()
     summary = get_maintenance_summary(bikes)
     return json.dumps({"bikes": summary}, default=str)
+
+
+# ---------------------------------------------------------------------------
+# Dispatch table  (populated here so all handler functions are already defined)
+# ---------------------------------------------------------------------------
+
+_TOOL_HANDLERS.update({
+    "get_strava_summary":       _handle_get_strava_summary,
+    "get_calendar_availability": _handle_get_calendar_availability,
+    "get_weather_forecast":     _handle_get_weather_forecast,
+    "push_to_calendar":         _handle_push_to_calendar,
+    "check_compliance":         _handle_check_compliance,
+    "get_last_plan":            _handle_get_last_plan,
+    "set_goal":                 _handle_set_goal,
+    "get_goals":                _handle_get_goals,
+    "delete_goal":              _handle_delete_goal,
+    "create_event_plan":        _handle_create_event_plan,
+    "get_event_plans":          _handle_get_event_plans,
+    "get_event_plan":           _handle_get_event_plan,
+    "delete_event_plan":        _handle_delete_event_plan,
+    "get_maintenance_status":   _handle_get_maintenance_status,
+})

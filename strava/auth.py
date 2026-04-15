@@ -4,12 +4,16 @@ Handles token exchange and refresh using client credentials + refresh token flow
 Persists rotated refresh tokens to data/strava_token.json so they're never lost.
 """
 
-import os
 import json
-import requests
-from dotenv import load_dotenv
+import logging
+import os
 
-load_dotenv()
+import requests
+
+import config  # ensures .env is loaded and logging is configured
+from strava._session import get_session
+
+logger = logging.getLogger(__name__)
 
 TOKEN_URL = "https://www.strava.com/oauth/token"
 # Sidecar file for persisting rotated refresh tokens (gitignored via data/)
@@ -38,7 +42,8 @@ def get_access_token() -> str:
     if not all([client_id, client_secret, refresh_token]):
         raise ValueError("Missing Strava credentials in .env (CLIENT_ID, CLIENT_SECRET, REFRESH_TOKEN)")
 
-    response = requests.post(TOKEN_URL, data={
+    session = get_session()
+    response = session.post(TOKEN_URL, data={
         "client_id": client_id,
         "client_secret": client_secret,
         "refresh_token": refresh_token,
@@ -50,8 +55,10 @@ def get_access_token() -> str:
     new_refresh = data.get("refresh_token")
     # FIX: was silently discarded — now persisted so auth doesn't break after rotation
     if new_refresh and new_refresh != refresh_token:
+        logger.info("Strava refresh token rotated — persisting new token")
         _save_refresh_token(new_refresh)
 
+    logger.debug("Strava access token obtained")
     return data["access_token"]
 
 
@@ -61,7 +68,8 @@ def _load_refresh_token() -> str | None:
         try:
             with open(_TOKEN_CACHE) as f:
                 return json.load(f).get("refresh_token")
-        except (json.JSONDecodeError, KeyError, OSError):
+        except (json.JSONDecodeError, KeyError, OSError) as exc:
+            logger.warning("Could not read cached refresh token: %s", exc)
             return None
     return None
 

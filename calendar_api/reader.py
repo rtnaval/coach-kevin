@@ -2,12 +2,18 @@
 Read events from Google Calendar to determine availability.
 """
 
+import logging
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
+
 from googleapiclient.discovery import build
+
+import config
 from calendar_api.auth import get_credentials
 
-LOCAL_TZ = ZoneInfo("America/Los_Angeles")
+logger = logging.getLogger(__name__)
+
+LOCAL_TZ = ZoneInfo(config.TIMEZONE)
 TRAINING_START_HOUR = 6
 TRAINING_END_HOUR = 21
 

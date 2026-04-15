@@ -2,10 +2,21 @@
 Pull fitness & freshness data and HR zones from Strava Premium endpoints.
 """
 
+import logging
+
 import requests
+
+import config  # noqa: F401 — ensures .env loaded and logging configured
 from strava.auth import get_access_token
+from strava._session import get_session
+
+logger = logging.getLogger(__name__)
 
 BASE_URL = "https://www.strava.com/api/v3"
+
+# Load trend thresholds: second two-week block vs first two-week block
+TREND_BUILDING_THRESHOLD = 1.1   # >10% growth → building
+TREND_DECLINING_THRESHOLD = 0.9  # <10% of prior → declining
 
 
 def get_hr_zones() -> dict:
@@ -23,7 +34,9 @@ def get_hr_zones() -> dict:
         }
     """
     token = get_access_token()
-    response = requests.get(
+    logger.debug("Fetching HR zones from Strava")
+    session = get_session()
+    response = session.get(
         f"{BASE_URL}/athlete/zones",
         headers={"Authorization": f"Bearer {token}"},
     )
@@ -41,16 +54,19 @@ def get_athlete_stats() -> dict:
         Each contains: count, distance, moving_time, elapsed_time, elevation_gain.
     """
     token = get_access_token()
+    session = get_session()
 
     # First get athlete ID
-    athlete_resp = requests.get(
+    logger.debug("Fetching athlete profile from Strava")
+    athlete_resp = session.get(
         f"{BASE_URL}/athlete",
         headers={"Authorization": f"Bearer {token}"},
     )
     athlete_resp.raise_for_status()
     athlete_id = athlete_resp.json()["id"]
 
-    stats_resp = requests.get(
+    logger.debug("Fetching athlete stats for athlete_id=%s", athlete_id)
+    stats_resp = session.get(
         f"{BASE_URL}/athletes/{athlete_id}/stats",
         headers={"Authorization": f"Bearer {token}"},
     )
@@ -117,12 +133,17 @@ def estimate_training_load(activities: list[dict]) -> dict:
 
     avg_weekly_load = round(four_week_load / 4, 1)
 
-    if second_two_weeks_load > first_two_weeks_load * 1.1:
+    if second_two_weeks_load > first_two_weeks_load * TREND_BUILDING_THRESHOLD:
         trend = "building"
-    elif second_two_weeks_load < first_two_weeks_load * 0.9:
+    elif second_two_weeks_load < first_two_weeks_load * TREND_DECLINING_THRESHOLD:
         trend = "declining"
     else:
         trend = "maintaining"
+
+    logger.debug(
+        "Training load — weekly: %d, 4wk: %d, avg: %.1f, trend: %s",
+        weekly_load, four_week_load, avg_weekly_load, trend,
+    )
 
     return {
         "weekly_load": weekly_load,

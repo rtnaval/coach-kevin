@@ -4,11 +4,14 @@ Default location is read from .env — never hardcoded.
 Optional lat/lon override supported for zip code lookups.
 """
 
+import logging
 import os
-import requests
-from dotenv import load_dotenv
 
-load_dotenv()
+import requests
+
+import config
+
+logger = logging.getLogger(__name__)
 
 OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
@@ -41,8 +44,8 @@ def get_forecast(days: int = 7, lat: float = None, lon: float = None) -> list[di
         }
     """
     if lat is None or lon is None:
-        lat = os.getenv("WEATHER_LAT")
-        lon = os.getenv("WEATHER_LON")
+        lat = config.WEATHER_LAT
+        lon = config.WEATHER_LON
         if not lat or not lon:
             raise ValueError("WEATHER_LAT and WEATHER_LON must be set in .env")
 
@@ -63,10 +66,11 @@ def get_forecast(days: int = 7, lat: float = None, lon: float = None) -> list[di
         "wind_speed_unit": "kmh",
         "precipitation_unit": "mm",
         "forecast_days": days,
-        "timezone": "America/Los_Angeles",
+        "timezone": config.TIMEZONE,
     }
 
-    response = requests.get(OPEN_METEO_URL, params=params)
+    logger.debug("Fetching %d-day forecast for lat=%s lon=%s", days, lat, lon)
+    response = requests.get(OPEN_METEO_URL, params=params, headers={"User-Agent": "CoachKevin/1.0"})
     response.raise_for_status()
     data = response.json()["daily"]
 

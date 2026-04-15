@@ -2,8 +2,15 @@
 Fetch athlete gear (bikes) from the Strava API.
 """
 
+import logging
+
 import requests
+
+import config  # noqa: F401 — ensures .env loaded and logging configured
 from strava.auth import get_access_token
+from strava._session import get_session
+
+logger = logging.getLogger(__name__)
 
 BASE_URL = "https://www.strava.com/api/v3"
 
@@ -55,12 +62,16 @@ def get_athlete_bikes() -> list[dict]:
         List of SummaryGear dicts with id, name, primary, distance_km.
     """
     token = get_access_token()
-    response = requests.get(
+    logger.debug("Fetching athlete bikes from Strava")
+    session = get_session()
+    response = session.get(
         f"{BASE_URL}/athlete",
         headers={"Authorization": f"Bearer {token}"},
     )
     response.raise_for_status()
-    return [_parse_summary_gear(b) for b in response.json().get("bikes", [])]
+    bikes = [_parse_summary_gear(b) for b in response.json().get("bikes", [])]
+    logger.debug("Found %d bikes", len(bikes))
+    return bikes
 
 
 def get_gear_detail(gear_id: str) -> dict:
@@ -75,7 +86,9 @@ def get_gear_detail(gear_id: str) -> dict:
         frame_type, description.
     """
     token = get_access_token()
-    response = requests.get(
+    logger.debug("Fetching gear detail for gear_id=%s", gear_id)
+    session = get_session()
+    response = session.get(
         f"{BASE_URL}/gear/{gear_id}",
         headers={"Authorization": f"Bearer {token}"},
     )

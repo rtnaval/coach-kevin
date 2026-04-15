@@ -15,7 +15,13 @@ is used in the same Streamlit run — no st.rerun() needed, expander stays open.
 """
 
 import streamlit as st
+
+import config  # noqa: F401 — ensures .env loaded and logging configured
 from db.database import get_setting, set_setting
+
+# Overtraining risk thresholds: ratio of this week's load vs 4-week average
+OVERTRAINING_DANGER_RATIO = 1.4   # >40% above average — high risk
+OVERTRAINING_WARNING_RATIO = 1.2  # >20% above average — caution
 
 
 def render_metrics_carousel(load: dict) -> None:
@@ -130,8 +136,8 @@ def _overtraining_status(load: dict) -> tuple[str, str] | None:
     if avg == 0:
         return None
     ratio = weekly / avg
-    if ratio > 1.4:
+    if ratio > OVERTRAINING_DANGER_RATIO:
         return ("danger",  f"Load is {round((ratio-1)*100)}% above your 4-week average — high overtraining risk.")
-    if ratio > 1.2:
+    if ratio > OVERTRAINING_WARNING_RATIO:
         return ("warning", f"Load is {round((ratio-1)*100)}% above your 4-week average — keep this week moderate.")
     return None

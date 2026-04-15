@@ -2,8 +2,15 @@
 Fetch and parse recent Strava activities.
 """
 
+import logging
+
 import requests
+
+import config  # noqa: F401 — ensures .env loaded and logging configured
 from strava.auth import get_access_token
+from strava._session import get_session
+
+logger = logging.getLogger(__name__)
 
 BASE_URL = "https://www.strava.com/api/v3"
 
@@ -22,7 +29,9 @@ def get_recent_activities(n: int = 20) -> list[dict]:
         suffer_score (Relative Effort).
     """
     token = get_access_token()
-    response = requests.get(
+    logger.debug("Fetching %d recent activities from Strava", n)
+    session = get_session()
+    response = session.get(
         f"{BASE_URL}/athlete/activities",
         headers={"Authorization": f"Bearer {token}"},
         params={"per_page": n, "page": 1},
@@ -30,6 +39,7 @@ def get_recent_activities(n: int = 20) -> list[dict]:
     response.raise_for_status()
 
     activities = response.json()
+    logger.debug("Fetched %d activities", len(activities))
     return [_parse_activity(a) for a in activities]
 
 

@@ -2,20 +2,27 @@
 SQLite database setup and helpers for caching activities and plans.
 """
 
-import sqlite3
-import os
 import json
+import logging
+import os
+import sqlite3
 from contextlib import contextmanager
 from datetime import date, timedelta
+
+import config  # noqa: F401 — ensures .env loaded and logging configured
+
+logger = logging.getLogger(__name__)
 
 DB_PATH = os.path.join(os.path.dirname(__file__), "..", "data", "training.db")
 
 
 @contextmanager
 def get_connection():
-    """Context manager for SQLite connections."""
-    conn = sqlite3.connect(DB_PATH)
+    """Context manager for SQLite connections with WAL mode and busy timeout."""
+    conn = sqlite3.connect(DB_PATH, timeout=10)
     conn.row_factory = sqlite3.Row
+    # WAL mode allows concurrent reads without blocking writes
+    conn.execute("PRAGMA journal_mode=WAL")
     try:
         yield conn
         conn.commit()
@@ -114,6 +121,15 @@ def init_db():
                 created_at      TEXT DEFAULT (datetime('now')),
                 UNIQUE(event_plan_id, week_number)
             );
+
+            CREATE INDEX IF NOT EXISTS idx_activities_date
+                ON activities(date);
+
+            CREATE INDEX IF NOT EXISTS idx_planned_workouts_date
+                ON planned_workouts(date);
+
+            CREATE INDEX IF NOT EXISTS idx_weekly_plans_created
+                ON weekly_plans(created_at DESC);
         """)
 
 

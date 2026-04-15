@@ -2,16 +2,17 @@
 Core agent loop using the Anthropic Claude API with tool use.
 """
 
-import os
 import json
+import logging
 from datetime import date
-import anthropic
-from dotenv import load_dotenv
 
+import anthropic
+
+import config
 from agent.prompts import build_system_prompt
 from agent.tools import TOOL_SPECS, handle_tool_call
 
-load_dotenv()
+logger = logging.getLogger(__name__)
 
 MODEL = "claude-sonnet-4-6"
 MAX_TOKENS = 4096
@@ -39,7 +40,7 @@ def run_agent(conversation_history: list[dict]) -> tuple[str, list[dict]]:
             - str: The agent's final text response for this turn.
             - list[dict]: Updated conversation history including this turn.
     """
-    api_key = os.getenv("ANTHROPIC_API_KEY")
+    api_key = config.ANTHROPIC_API_KEY
     if not api_key:
         raise ValueError("ANTHROPIC_API_KEY is not set in .env")
 
@@ -47,6 +48,7 @@ def run_agent(conversation_history: list[dict]) -> tuple[str, list[dict]]:
     system_prompt = build_system_prompt(today=str(date.today()))
     messages = list(conversation_history)
     rounds = 0
+    logger.info("Starting agent turn (history length: %d)", len(messages))
 
     while rounds < MAX_TOOL_ROUNDS:
         rounds += 1
@@ -77,6 +79,7 @@ def run_agent(conversation_history: list[dict]) -> tuple[str, list[dict]]:
         if response.stop_reason == "end_turn":
             final_text = "\n".join(text_parts)
             messages.append({"role": "assistant", "content": response.content})
+            logger.info("Agent turn complete after %d round(s)", rounds)
             return final_text, messages
 
         if response.stop_reason == "tool_use":
@@ -85,9 +88,11 @@ def run_agent(conversation_history: list[dict]) -> tuple[str, list[dict]]:
             tool_results = []
             for block in response.content:
                 if block.type == "tool_use":
+                    logger.info("Tool call: %s", block.name)
                     try:
                         result = handle_tool_call(block.name, block.input)
                     except Exception as e:
+                        logger.exception("Tool %s raised an error", block.name)
                         # Return error to agent so it can respond gracefully
                         result = json.dumps({"error": str(e)})
                     tool_results.append({
@@ -103,4 +108,5 @@ def run_agent(conversation_history: list[dict]) -> tuple[str, list[dict]]:
             messages.append({"role": "assistant", "content": response.content})
             return final_text, messages
 
+    logger.warning("Agent hit MAX_TOOL_ROUNDS (%d) — returning loop guard message", MAX_TOOL_ROUNDS)
     return "Sorry, I got stuck in a loop. Please try again.", messages

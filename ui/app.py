@@ -3,21 +3,27 @@ Streamlit chat interface for the Training Scheduler agent.
 Run with: python -m streamlit run ui/app.py
 """
 
-import os
 import json
+import logging
+import os
+import re
+
 import requests
 import streamlit as st
-from dotenv import load_dotenv
 from streamlit_lottie import st_lottie
+
+import config
 from agent.core import run_agent
-from ui.gear_panel import render_gear_panel
-from ui.metrics_carousel import render_metrics_carousel
 from db.database import init_db
-from weather.forecast import get_forecast, geocode_zip
 from strava.activities import get_recent_activities
 from strava.fitness import estimate_training_load
+from ui.gear_panel import render_gear_panel
+from ui.metrics_carousel import render_metrics_carousel
+from weather.forecast import geocode_zip, get_forecast
 
-load_dotenv()
+logger = logging.getLogger(__name__)
+
+_ZIP_RE = re.compile(r"^\d{5}(-\d{4})?$")
 
 # ---------------------------------------------------------------------------
 # Page config
@@ -119,7 +125,7 @@ with st.sidebar:
     with st.expander("7-Day Forecast", expanded=False):
         zip_override = st.text_input(
             "Location zip code",
-            value=os.getenv("ZIP_CODE", ""),
+            value=config.ZIP_CODE or "",
             help="Override your default location for weather lookup",
             max_chars=10,
         )
@@ -129,12 +135,16 @@ with st.sidebar:
         if refresh_weather or st.session_state.weather_cache is None:
             with st.spinner("Loading forecast..."):
                 try:
-                    if zip_override and zip_override != os.getenv("ZIP_CODE", ""):
-                        lat, lon = geocode_zip(zip_override)
-                        st.session_state.weather_cache = get_forecast(7, lat=lat, lon=lon)
+                    if zip_override and zip_override != config.ZIP_CODE:
+                        if not _ZIP_RE.match(zip_override.strip()):
+                            st.error("Invalid ZIP code — enter a 5-digit US ZIP (e.g. 94107)")
+                        else:
+                            lat, lon = geocode_zip(zip_override.strip())
+                            st.session_state.weather_cache = get_forecast(7, lat=lat, lon=lon)
                     else:
                         st.session_state.weather_cache = get_forecast(7)
                 except Exception as e:
+                    logger.warning("Weather fetch failed: %s", e)
                     st.error(f"Weather unavailable: {e}")
 
         if st.session_state.weather_cache:

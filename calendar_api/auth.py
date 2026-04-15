@@ -4,13 +4,16 @@ Uses credentials.json (downloaded from Google Cloud Console) and saves
 a reusable token to token.json after first interactive auth.
 """
 
+import logging
 import os
+
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
-from dotenv import load_dotenv
 
-load_dotenv()
+import config
+
+logger = logging.getLogger(__name__)
 
 SCOPES = ["https://www.googleapis.com/auth/calendar"]
 
@@ -27,8 +30,8 @@ def get_credentials() -> Credentials:
     Raises:
         FileNotFoundError: If credentials.json is not found at GOOGLE_CREDENTIALS_PATH.
     """
-    credentials_path = os.getenv("GOOGLE_CREDENTIALS_PATH", "credentials.json")
-    token_path = os.getenv("GOOGLE_TOKEN_PATH", "token.json")
+    credentials_path = config.GOOGLE_CREDENTIALS_PATH
+    token_path = config.GOOGLE_TOKEN_PATH
 
     creds = None
 
@@ -37,6 +40,7 @@ def get_credentials() -> Credentials:
 
     if not creds or not creds.valid:
         if creds and creds.expired and creds.refresh_token:
+            logger.info("Refreshing expired Google Calendar token")
             creds.refresh(Request())
         else:
             if not os.path.exists(credentials_path):

@@ -1,0 +1,42 @@
+name: Tests
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: ["**"]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Run tests
+        env:
+          # Provide dummy values so config.py doesn't warn during test collection
+          ANTHROPIC_API_KEY: "test-key"
+          STRAVA_CLIENT_ID: "test-id"
+          STRAVA_CLIENT_SECRET: "test-secret"
+          STRAVA_REFRESH_TOKEN: "test-token"
+          WEATHER_LAT: "37.7749"
+          WEATHER_LON: "-122.4194"
+        run: |
+          pytest --cov=. --cov-report=xml --cov-report=term-missing -q
+
+      - name: Upload coverage report
+        uses: codecov/codecov-action@v4
+        if: always()
+        with:
+          files: coverage.xml
+          fail_ci_if_error: false
