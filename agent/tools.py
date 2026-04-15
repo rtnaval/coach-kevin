@@ -7,15 +7,29 @@ import json
 import logging
 
 import config  # noqa: F401 — ensures .env loaded and logging configured
-from strava.activities import get_recent_activities
-
-logger = logging.getLogger(__name__)
-from strava.fitness import get_hr_zones, get_athlete_stats, estimate_training_load
-from strava.gear import get_athlete_bikes
 from calendar_api.reader import get_free_windows
 from calendar_api.writer import push_weekly_plan
+from db.database import (
+    check_compliance,
+    create_event_plan,
+    delete_event_plan,
+    delete_goal,
+    get_event_plan,
+    get_event_plans,
+    get_goals,
+    get_last_plan,
+    get_maintenance_summary,
+    save_planned_workouts,
+    save_weekly_plan,
+    set_goal,
+    upsert_activities,
+)
+from strava.activities import get_recent_activities
+from strava.fitness import estimate_training_load, get_athlete_stats, get_hr_zones
+from strava.gear import get_athlete_bikes
 from weather.forecast import get_forecast, summarize_ride_days
-from db.database import save_planned_workouts, check_compliance, upsert_activities, get_maintenance_summary, set_goal, get_goals, delete_goal, save_weekly_plan, get_last_plan, create_event_plan, get_event_plans, get_event_plan, delete_event_plan
+
+logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Tool specs (passed to Claude API)
@@ -97,12 +111,30 @@ TOOL_SPECS = [
                         "type": "object",
                         "properties": {
                             "title": {"type": "string", "description": "Event title."},
-                            "description": {"type": "string", "description": "Workout detail and HR targets."},
-                            "date": {"type": "string", "description": "Date in YYYY-MM-DD format."},
-                            "start_time": {"type": "string", "description": "Start time in HH:MM (24hr) format."},
-                            "duration_minutes": {"type": "integer", "description": "Duration in minutes."},
+                            "description": {
+                                "type": "string",
+                                "description": "Workout detail and HR targets.",
+                            },
+                            "date": {
+                                "type": "string",
+                                "description": "Date in YYYY-MM-DD format.",
+                            },
+                            "start_time": {
+                                "type": "string",
+                                "description": "Start time in HH:MM (24hr) format.",
+                            },
+                            "duration_minutes": {
+                                "type": "integer",
+                                "description": "Duration in minutes.",
+                            },
                         },
-                        "required": ["title", "description", "date", "start_time", "duration_minutes"],
+                        "required": [
+                            "title",
+                            "description",
+                            "date",
+                            "start_time",
+                            "duration_minutes",
+                        ],
                     },
                 }
             },
@@ -209,20 +241,44 @@ TOOL_SPECS = [
         "input_schema": {
             "type": "object",
             "properties": {
-                "name": {"type": "string", "description": "Plan name, e.g. 'Levi GranFondo 2026'."},
-                "event_date": {"type": "string", "description": "Event date in YYYY-MM-DD format."},
-                "start_date": {"type": "string", "description": "First Monday of training in YYYY-MM-DD format."},
-                "notes": {"type": "string", "description": "Optional context about the event."},
+                "name": {
+                    "type": "string",
+                    "description": "Plan name, e.g. 'Levi GranFondo 2026'.",
+                },
+                "event_date": {
+                    "type": "string",
+                    "description": "Event date in YYYY-MM-DD format.",
+                },
+                "start_date": {
+                    "type": "string",
+                    "description": "First Monday of training in YYYY-MM-DD format.",
+                },
+                "notes": {
+                    "type": "string",
+                    "description": "Optional context about the event.",
+                },
                 "weeks": {
                     "type": "array",
                     "description": "One entry per week from start to event.",
                     "items": {
                         "type": "object",
                         "properties": {
-                            "week_number": {"type": "integer", "description": "1-indexed week number."},
-                            "week_start": {"type": "string", "description": "Monday date for this week YYYY-MM-DD."},
-                            "phase": {"type": "string", "description": "base, build, peak, or taper."},
-                            "focus": {"type": "string", "description": "One-line training focus for the week."},
+                            "week_number": {
+                                "type": "integer",
+                                "description": "1-indexed week number.",
+                            },
+                            "week_start": {
+                                "type": "string",
+                                "description": "Monday date for this week YYYY-MM-DD.",
+                            },
+                            "phase": {
+                                "type": "string",
+                                "description": "base, build, peak, or taper.",
+                            },
+                            "focus": {
+                                "type": "string",
+                                "description": "One-line training focus for the week.",
+                            },
                         },
                         "required": ["week_number", "week_start", "phase"],
                     },
@@ -249,7 +305,10 @@ TOOL_SPECS = [
         "input_schema": {
             "type": "object",
             "properties": {
-                "plan_id": {"type": "integer", "description": "The event plan ID from get_event_plans."},
+                "plan_id": {
+                    "type": "integer",
+                    "description": "The event plan ID from get_event_plans.",
+                },
             },
             "required": ["plan_id"],
         },
@@ -260,7 +319,10 @@ TOOL_SPECS = [
         "input_schema": {
             "type": "object",
             "properties": {
-                "plan_id": {"type": "integer", "description": "The event plan ID to delete."},
+                "plan_id": {
+                    "type": "integer",
+                    "description": "The event plan ID to delete.",
+                },
             },
             "required": ["plan_id"],
         },
@@ -312,12 +374,15 @@ def _handle_get_strava_summary(inputs: dict) -> str:
     stats = get_athlete_stats()
     load = estimate_training_load(activities)
 
-    return json.dumps({
-        "recent_activities": activities,
-        "hr_zones": hr_zones,
-        "athlete_stats": stats,
-        "training_load": load,
-    }, default=str)
+    return json.dumps(
+        {
+            "recent_activities": activities,
+            "hr_zones": hr_zones,
+            "athlete_stats": stats,
+            "training_load": load,
+        },
+        default=str,
+    )
 
 
 def _handle_get_calendar_availability(inputs: dict) -> str:
@@ -346,10 +411,19 @@ def _handle_push_to_calendar(inputs: dict) -> str:
         week_start = min(w["date"] for w in workouts)
         save_weekly_plan(week_start, json.dumps(workouts))
 
-    return json.dumps({
-        "created_count": len(created),
-        "events": [{"id": e.get("id"), "summary": e.get("summary"), "start": e.get("start")} for e in created],
-    })
+    return json.dumps(
+        {
+            "created_count": len(created),
+            "events": [
+                {
+                    "id": e.get("id"),
+                    "summary": e.get("summary"),
+                    "start": e.get("start"),
+                }
+                for e in created
+            ],
+        }
+    )
 
 
 def _handle_check_compliance(inputs: dict) -> str:
@@ -389,7 +463,9 @@ def _handle_create_event_plan(inputs: dict) -> str:
         weeks=inputs["weeks"],
         notes=inputs.get("notes"),
     )
-    return json.dumps({"created": True, "plan_id": plan_id, "total_weeks": len(inputs["weeks"])})
+    return json.dumps(
+        {"created": True, "plan_id": plan_id, "total_weeks": len(inputs["weeks"])}
+    )
 
 
 def _handle_get_event_plans(_inputs: dict) -> str:
@@ -419,19 +495,21 @@ def _handle_get_maintenance_status(_inputs: dict) -> str:
 # Dispatch table  (populated here so all handler functions are already defined)
 # ---------------------------------------------------------------------------
 
-_TOOL_HANDLERS.update({
-    "get_strava_summary":       _handle_get_strava_summary,
-    "get_calendar_availability": _handle_get_calendar_availability,
-    "get_weather_forecast":     _handle_get_weather_forecast,
-    "push_to_calendar":         _handle_push_to_calendar,
-    "check_compliance":         _handle_check_compliance,
-    "get_last_plan":            _handle_get_last_plan,
-    "set_goal":                 _handle_set_goal,
-    "get_goals":                _handle_get_goals,
-    "delete_goal":              _handle_delete_goal,
-    "create_event_plan":        _handle_create_event_plan,
-    "get_event_plans":          _handle_get_event_plans,
-    "get_event_plan":           _handle_get_event_plan,
-    "delete_event_plan":        _handle_delete_event_plan,
-    "get_maintenance_status":   _handle_get_maintenance_status,
-})
+_TOOL_HANDLERS.update(
+    {
+        "get_strava_summary": _handle_get_strava_summary,
+        "get_calendar_availability": _handle_get_calendar_availability,
+        "get_weather_forecast": _handle_get_weather_forecast,
+        "push_to_calendar": _handle_push_to_calendar,
+        "check_compliance": _handle_check_compliance,
+        "get_last_plan": _handle_get_last_plan,
+        "set_goal": _handle_set_goal,
+        "get_goals": _handle_get_goals,
+        "delete_goal": _handle_delete_goal,
+        "create_event_plan": _handle_create_event_plan,
+        "get_event_plans": _handle_get_event_plans,
+        "get_event_plan": _handle_get_event_plan,
+        "delete_event_plan": _handle_delete_event_plan,
+        "get_maintenance_status": _handle_get_maintenance_status,
+    }
+)

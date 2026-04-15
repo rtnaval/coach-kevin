@@ -2,32 +2,45 @@
 Tests for db.database — uses a temporary SQLite file via the tmp_db fixture.
 """
 
-import pytest
 from datetime import date, timedelta
 
 
 def test_init_db_creates_tables(tmp_db):
     import sqlite3
+
     conn = sqlite3.connect(tmp_db)
-    tables = {row[0] for row in conn.execute(
-        "SELECT name FROM sqlite_master WHERE type='table'"
-    ).fetchall()}
+    tables = {
+        row[0]
+        for row in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        ).fetchall()
+    }
     conn.close()
 
     expected = {
-        "activities", "weekly_plans", "planned_workouts",
-        "maintenance_components", "bike_profiles", "user_settings",
-        "goals", "event_plans", "event_plan_weeks",
+        "activities",
+        "weekly_plans",
+        "planned_workouts",
+        "maintenance_components",
+        "bike_profiles",
+        "user_settings",
+        "goals",
+        "event_plans",
+        "event_plan_weeks",
     }
     assert expected.issubset(tables)
 
 
 def test_init_db_creates_indexes(tmp_db):
     import sqlite3
+
     conn = sqlite3.connect(tmp_db)
-    indexes = {row[0] for row in conn.execute(
-        "SELECT name FROM sqlite_master WHERE type='index'"
-    ).fetchall()}
+    indexes = {
+        row[0]
+        for row in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='index'"
+        ).fetchall()
+    }
     conn.close()
 
     assert "idx_activities_date" in indexes
@@ -36,9 +49,11 @@ def test_init_db_creates_indexes(tmp_db):
 
 def test_upsert_activities_stores_records(tmp_db, sample_activities):
     from db.database import upsert_activities
+
     upsert_activities(sample_activities[:3])
 
     import sqlite3
+
     conn = sqlite3.connect(tmp_db)
     count = conn.execute("SELECT COUNT(*) FROM activities").fetchone()[0]
     conn.close()
@@ -50,18 +65,20 @@ def test_upsert_activities_normalizes_date(tmp_db):
     from db.database import upsert_activities
     import sqlite3
 
-    activities = [{
-        "id": 999,
-        "name": "Test",
-        "sport_type": "Ride",
-        "date": "2026-04-10T07:30:00Z",
-        "distance_km": 50,
-        "moving_time_min": 90,
-        "elevation_m": 200,
-        "avg_hr": 140,
-        "max_hr": 160,
-        "relative_effort": 70,
-    }]
+    activities = [
+        {
+            "id": 999,
+            "name": "Test",
+            "sport_type": "Ride",
+            "date": "2026-04-10T07:30:00Z",
+            "distance_km": 50,
+            "moving_time_min": 90,
+            "elevation_m": 200,
+            "avg_hr": 140,
+            "max_hr": 160,
+            "relative_effort": 70,
+        }
+    ]
     upsert_activities(activities)
 
     conn = sqlite3.connect(tmp_db)
@@ -101,7 +118,7 @@ def test_upsert_activities_replaces_on_conflict(tmp_db):
 
 
 def test_save_and_retrieve_goal(tmp_db):
-    from db.database import set_goal, get_goals, delete_goal
+    from db.database import get_goals, set_goal
 
     set_goal("weekly_distance_km", "150", "Target for base phase")
     goals = get_goals()
@@ -146,6 +163,7 @@ def test_check_compliance_no_data(tmp_db):
 
 def test_check_compliance_defaults_to_last_7_days(tmp_db):
     from db.database import check_compliance
+
     result = check_compliance()
     assert "period" in result
     assert "compliance_pct" in result
@@ -156,7 +174,12 @@ def test_save_and_get_weekly_plan(tmp_db):
     import json
 
     workouts = [
-        {"title": "Zone 2 Ride", "date": "2026-04-14", "start_time": "18:00", "duration_minutes": 90}
+        {
+            "title": "Zone 2 Ride",
+            "date": "2026-04-14",
+            "start_time": "18:00",
+            "duration_minutes": 90,
+        }
     ]
     save_weekly_plan("2026-04-14", json.dumps(workouts))
 
@@ -184,9 +207,24 @@ def test_create_and_get_event_plan(tmp_db):
     from db.database import create_event_plan, get_event_plans, get_event_plan
 
     weeks = [
-        {"week_number": 1, "week_start": "2026-04-14", "phase": "base", "focus": "Aerobic base"},
-        {"week_number": 2, "week_start": "2026-04-21", "phase": "base", "focus": "Build volume"},
-        {"week_number": 3, "week_start": "2026-04-28", "phase": "build", "focus": "Add tempo"},
+        {
+            "week_number": 1,
+            "week_start": "2026-04-14",
+            "phase": "base",
+            "focus": "Aerobic base",
+        },
+        {
+            "week_number": 2,
+            "week_start": "2026-04-21",
+            "phase": "base",
+            "focus": "Build volume",
+        },
+        {
+            "week_number": 3,
+            "week_start": "2026-04-28",
+            "phase": "build",
+            "focus": "Add tempo",
+        },
     ]
     plan_id = create_event_plan(
         name="Test Race",

@@ -31,6 +31,7 @@ def test_get_forecast_returns_correct_number_of_days(mock_get):
     mock_get.return_value = mock_resp
 
     from weather.forecast import get_forecast
+
     result = get_forecast(days=3, lat=37.77, lon=-122.41)
 
     assert len(result) == 3
@@ -44,6 +45,7 @@ def test_get_forecast_converts_celsius_to_fahrenheit(mock_get):
     mock_get.return_value = mock_resp
 
     from weather.forecast import get_forecast
+
     result = get_forecast(days=1, lat=37.77, lon=-122.41)
 
     day = result[0]
@@ -59,6 +61,7 @@ def test_get_forecast_ride_ratings(mock_get):
     mock_get.return_value = mock_resp
 
     from weather.forecast import get_forecast
+
     result = get_forecast(days=3, lat=37.77, lon=-122.41)
 
     # Day 0: low rain, low wind → Good
@@ -92,6 +95,7 @@ def test_get_forecast_raises_without_coordinates():
     orig_lon = os.environ.pop("WEATHER_LON", None)
     # Also clear config module values
     import config
+
     orig_cfg_lat = config.WEATHER_LAT
     orig_cfg_lon = config.WEATHER_LON
     config.WEATHER_LAT = None
@@ -111,27 +115,37 @@ def test_get_forecast_raises_without_coordinates():
 
 def test_rate_riding_conditions_extreme_heat():
     from weather.forecast import _rate_riding_conditions
-    rating, note = _rate_riding_conditions(precip_mm=0, precip_prob=0, wind_kph=10, temp_c=40)
+
+    rating, note = _rate_riding_conditions(
+        precip_mm=0, precip_prob=0, wind_kph=10, temp_c=40
+    )
     assert rating == "Bad"
     assert "heat" in note.lower() or "extreme" in note.lower()
 
 
 def test_rate_riding_conditions_freezing():
     from weather.forecast import _rate_riding_conditions
-    rating, note = _rate_riding_conditions(precip_mm=0, precip_prob=0, wind_kph=5, temp_c=-2)
+
+    rating, note = _rate_riding_conditions(
+        precip_mm=0, precip_prob=0, wind_kph=5, temp_c=-2
+    )
     assert rating == "Bad"
     assert "freez" in note.lower() or "indoor" in note.lower()
 
 
 def test_rate_riding_conditions_dangerous_wind():
     from weather.forecast import _rate_riding_conditions
-    rating, note = _rate_riding_conditions(precip_mm=0, precip_prob=0, wind_kph=55, temp_c=20)
+
+    rating, note = _rate_riding_conditions(
+        precip_mm=0, precip_prob=0, wind_kph=55, temp_c=20
+    )
     assert rating == "Bad"
     assert "wind" in note.lower()
 
 
 def test_summarize_ride_days_format():
     from weather.forecast import summarize_ride_days
+
     forecast = [
         {
             "date": "2026-04-14",

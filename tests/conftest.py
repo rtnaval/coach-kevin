@@ -20,12 +20,14 @@ os.environ.setdefault("WEATHER_LON", "-122.4194")
 # (the cryptography/cffi stack may be broken in some environments).
 # ---------------------------------------------------------------------------
 
+
 def _try_import(name: str) -> bool:
     try:
         __import__(name)
         return True
     except BaseException:
         return False
+
 
 if not _try_import("googleapiclient.discovery"):
     for mod in [
@@ -51,7 +53,9 @@ def sample_activities():
 
     now = datetime.now(timezone.utc)
 
-    def _act(days_ago: int, re: int, distance_km: float, elevation_m: float = 100) -> dict:
+    def _act(
+        days_ago: int, re: int, distance_km: float, elevation_m: float = 100
+    ) -> dict:
         dt = now - timedelta(days=days_ago)
         return {
             "id": days_ago,
@@ -88,5 +92,6 @@ def tmp_db(tmp_path, monkeypatch):
     db_file = str(tmp_path / "test.db")
     monkeypatch.setattr("db.database.DB_PATH", db_file)
     from db.database import init_db
+
     init_db()
     return db_file

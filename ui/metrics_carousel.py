@@ -20,7 +20,7 @@ import config  # noqa: F401 — ensures .env loaded and logging configured
 from db.database import get_setting, set_setting
 
 # Overtraining risk thresholds: ratio of this week's load vs 4-week average
-OVERTRAINING_DANGER_RATIO = 1.4   # >40% above average — high risk
+OVERTRAINING_DANGER_RATIO = 1.4  # >40% above average — high risk
 OVERTRAINING_WARNING_RATIO = 1.2  # >20% above average — caution
 
 
@@ -40,11 +40,14 @@ def render_metrics_carousel(load: dict) -> None:
 # Cards
 # ---------------------------------------------------------------------------
 
+
 def _card_training_load(load: dict) -> None:
     weekly = load.get("weekly_load", 0)
-    avg    = load.get("avg_weekly_load", 0)
-    trend  = load.get("load_trend", "maintaining")
-    trend_icon = {"building": "📈", "maintaining": "➡️", "declining": "📉"}.get(trend, "")
+    avg = load.get("avg_weekly_load", 0)
+    trend = load.get("load_trend", "maintaining")
+    trend_icon = {"building": "📈", "maintaining": "➡️", "declining": "📉"}.get(
+        trend, ""
+    )
 
     ot = _overtraining_status(load)
     if ot:
@@ -68,8 +71,8 @@ def _card_training_load(load: dict) -> None:
 
 def _card_fitness(load: dict) -> None:
     chronic = load.get("avg_weekly_load", 0)
-    acute   = load.get("weekly_load", 0)
-    form    = round(chronic - acute, 1)
+    acute = load.get("weekly_load", 0)
+    form = round(chronic - acute, 1)
 
     if form > 5:
         form_label, form_color = "Fresh", "normal"
@@ -80,24 +83,36 @@ def _card_fitness(load: dict) -> None:
     else:
         form_label, form_color = "Overreaching", "inverse"
 
-    st.metric("Chronic load", f"{chronic} RE",
-              help="4-week avg weekly Relative Effort — proxy for fitness base")
-    st.metric("Acute load",   f"{acute} RE",
-              help="Last 7 days Relative Effort — proxy for current fatigue")
-    st.metric("Form", form, delta=form_label, delta_color=form_color,
-              help="Chronic − Acute. Positive = fresh, negative = fatigued. Estimate only.")
+    st.metric(
+        "Chronic load",
+        f"{chronic} RE",
+        help="4-week avg weekly Relative Effort — proxy for fitness base",
+    )
+    st.metric(
+        "Acute load",
+        f"{acute} RE",
+        help="Last 7 days Relative Effort — proxy for current fatigue",
+    )
+    st.metric(
+        "Form",
+        form,
+        delta=form_label,
+        delta_color=form_color,
+        help="Chronic − Acute. Positive = fresh, negative = fatigued. Estimate only.",
+    )
     st.caption("⚠️ Estimates from RE — not Strava Fitness & Freshness")
 
 
 def _card_weekly_distance(load: dict) -> None:
     from datetime import date, timedelta
-    today    = date.today()
+
+    today = date.today()
     week_mon = today - timedelta(days=today.weekday())
     week_sun = week_mon + timedelta(days=6)
 
     actual_km = load.get("weekly_distance_km", 0.0)
-    goal_km   = float(get_setting("weekly_distance_goal_km", "150"))
-    pct       = min(actual_km / goal_km, 1.0) if goal_km > 0 else 0.0
+    goal_km = float(get_setting("weekly_distance_goal_km", "150"))
+    pct = min(actual_km / goal_km, 1.0) if goal_km > 0 else 0.0
     remaining = max(0.0, goal_km - actual_km)
 
     if actual_km >= goal_km:
@@ -107,7 +122,9 @@ def _card_weekly_distance(load: dict) -> None:
 
     elevation_m = load.get("weekly_elevation_m", 0)
 
-    st.metric("This week", f"{actual_km:.0f} km", delta=delta_str, delta_color=delta_color)
+    st.metric(
+        "This week", f"{actual_km:.0f} km", delta=delta_str, delta_color=delta_color
+    )
     st.metric("Elevation", f"{elevation_m:,} m", help="Total climbing this week")
     st.progress(pct)
 
@@ -130,14 +147,21 @@ def _card_weekly_distance(load: dict) -> None:
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 def _overtraining_status(load: dict) -> tuple[str, str] | None:
     weekly = load.get("weekly_load", 0)
-    avg    = load.get("avg_weekly_load", 0)
+    avg = load.get("avg_weekly_load", 0)
     if avg == 0:
         return None
     ratio = weekly / avg
     if ratio > OVERTRAINING_DANGER_RATIO:
-        return ("danger",  f"Load is {round((ratio-1)*100)}% above your 4-week average — high overtraining risk.")
+        return (
+            "danger",
+            f"Load is {round((ratio-1)*100)}% above your 4-week average — high overtraining risk.",
+        )
     if ratio > OVERTRAINING_WARNING_RATIO:
-        return ("warning", f"Load is {round((ratio-1)*100)}% above your 4-week average — keep this week moderate.")
+        return (
+            "warning",
+            f"Load is {round((ratio-1)*100)}% above your 4-week average — keep this week moderate.",
+        )
     return None

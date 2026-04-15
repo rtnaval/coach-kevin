@@ -3,8 +3,7 @@ Tests for agent.tools — verifies dispatch table and handler behavior.
 """
 
 import json
-import pytest
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
 
 
 def test_dispatch_table_covers_all_specs():
@@ -19,6 +18,7 @@ def test_dispatch_table_covers_all_specs():
 
 def test_unknown_tool_returns_error_json():
     from agent.tools import handle_tool_call
+
     result = json.loads(handle_tool_call("does_not_exist", {}))
     assert "error" in result
     assert "does_not_exist" in result["error"]
@@ -55,12 +55,14 @@ def test_handle_delete_goal(tmp_db):
 
 def test_handle_get_last_plan_no_data(tmp_db):
     from agent.tools import handle_tool_call
+
     result = json.loads(handle_tool_call("get_last_plan", {}))
     assert result["plan"] is None
 
 
 def test_handle_check_compliance_returns_structure(tmp_db):
     from agent.tools import handle_tool_call
+
     result = json.loads(handle_tool_call("check_compliance", {}))
     for key in ("period", "planned", "completed", "missed", "compliance_pct"):
         assert key in result
@@ -73,6 +75,7 @@ def test_handle_get_weather_forecast(mock_summary, mock_forecast):
     mock_summary.return_value = "2026-04-14  Good"
 
     from agent.tools import handle_tool_call
+
     result = json.loads(handle_tool_call("get_weather_forecast", {"days": 1}))
 
     assert "forecast" in result
@@ -85,7 +88,10 @@ def test_handle_get_calendar_availability(mock_windows):
     mock_windows.return_value = [{"date": "2026-04-14", "hours": 2.0}]
 
     from agent.tools import handle_tool_call
-    result = json.loads(handle_tool_call("get_calendar_availability", {"days_ahead": 7}))
+
+    result = json.loads(
+        handle_tool_call("get_calendar_availability", {"days_ahead": 7})
+    )
 
     assert "free_windows" in result
     mock_windows.assert_called_once_with(days_ahead=7, min_duration_hours=1.0)
@@ -94,14 +100,22 @@ def test_handle_get_calendar_availability(mock_windows):
 def test_handle_create_and_get_event_plans(tmp_db):
     from agent.tools import handle_tool_call
 
-    handle_tool_call("create_event_plan", {
-        "name": "Gran Fondo",
-        "event_date": "2026-09-01",
-        "start_date": "2026-06-01",
-        "weeks": [
-            {"week_number": 1, "week_start": "2026-06-01", "phase": "base", "focus": "Aerobic"},
-        ],
-    })
+    handle_tool_call(
+        "create_event_plan",
+        {
+            "name": "Gran Fondo",
+            "event_date": "2026-09-01",
+            "start_date": "2026-06-01",
+            "weeks": [
+                {
+                    "week_number": 1,
+                    "week_start": "2026-06-01",
+                    "phase": "base",
+                    "focus": "Aerobic",
+                },
+            ],
+        },
+    )
 
     result = json.loads(handle_tool_call("get_event_plans", {}))
     assert any(p["name"] == "Gran Fondo" for p in result["event_plans"])
@@ -110,12 +124,19 @@ def test_handle_create_and_get_event_plans(tmp_db):
 def test_handle_delete_event_plan(tmp_db):
     from agent.tools import handle_tool_call
 
-    create_result = json.loads(handle_tool_call("create_event_plan", {
-        "name": "Cancelled Event",
-        "event_date": "2026-10-01",
-        "start_date": "2026-08-01",
-        "weeks": [{"week_number": 1, "week_start": "2026-08-01", "phase": "base"}],
-    }))
+    create_result = json.loads(
+        handle_tool_call(
+            "create_event_plan",
+            {
+                "name": "Cancelled Event",
+                "event_date": "2026-10-01",
+                "start_date": "2026-08-01",
+                "weeks": [
+                    {"week_number": 1, "week_start": "2026-08-01", "phase": "base"}
+                ],
+            },
+        )
+    )
     plan_id = create_result["plan_id"]
 
     handle_tool_call("delete_event_plan", {"plan_id": plan_id})

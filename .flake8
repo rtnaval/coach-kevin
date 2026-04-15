@@ -1,0 +1,9 @@
+[flake8]
+max-line-length = 100
+extend-ignore = E203, W503
+exclude = .venv, venv, __pycache__, .git
+per-file-ignores =
+    # System prompt is intentionally long prose — line length not enforced
+    agent/prompts.py: E501
+    # Tool description strings are long by necessity
+    agent/tools.py: E501

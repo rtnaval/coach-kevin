@@ -15,10 +15,10 @@ logger = logging.getLogger(__name__)
 
 _RETRY_STRATEGY = Retry(
     total=4,
-    backoff_factor=2,           # waits: 2s, 4s, 8s, 16s
+    backoff_factor=2,  # waits: 2s, 4s, 8s, 16s
     status_forcelist=[429, 500, 502, 503, 504],
     allowed_methods=["GET", "POST"],
-    raise_on_status=False,      # let caller call response.raise_for_status()
+    raise_on_status=False,  # let caller call response.raise_for_status()
 )
 
 _HEADERS = {"User-Agent": "CoachKevin/1.0 (training-scheduler)"}

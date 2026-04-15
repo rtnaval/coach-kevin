@@ -2,7 +2,6 @@
 Tests for strava.fitness.estimate_training_load.
 """
 
-import pytest
 from strava.fitness import (
     TREND_BUILDING_THRESHOLD,
     TREND_DECLINING_THRESHOLD,
@@ -38,6 +37,7 @@ def test_avg_weekly_load_is_four_week_divided_by_4(sample_activities):
 def test_missing_relative_effort_is_skipped():
     """Activities without relative_effort should not crash or add to load."""
     from datetime import datetime, timezone
+
     activities = [
         {
             "id": 1,
@@ -59,27 +59,32 @@ def test_missing_relative_effort_is_skipped():
 def test_building_trend_detected():
     """More load in recent 2 weeks vs older 2 weeks → building."""
     from datetime import datetime, timedelta, timezone
+
     now = datetime.now(timezone.utc)
 
     activities = []
     # Weeks 1-2 (recent): high load
     for days_ago in [1, 3, 5, 7, 9, 11, 13]:
-        activities.append({
-            "id": days_ago,
-            "date": (now - timedelta(days=days_ago)).isoformat(),
-            "distance_km": 50,
-            "elevation_m": 100,
-            "relative_effort": 100,
-        })
+        activities.append(
+            {
+                "id": days_ago,
+                "date": (now - timedelta(days=days_ago)).isoformat(),
+                "distance_km": 50,
+                "elevation_m": 100,
+                "relative_effort": 100,
+            }
+        )
     # Weeks 3-4 (older): low load
     for days_ago in [15, 17, 19, 21, 23, 25, 27]:
-        activities.append({
-            "id": days_ago,
-            "date": (now - timedelta(days=days_ago)).isoformat(),
-            "distance_km": 30,
-            "elevation_m": 50,
-            "relative_effort": 50,
-        })
+        activities.append(
+            {
+                "id": days_ago,
+                "date": (now - timedelta(days=days_ago)).isoformat(),
+                "distance_km": 30,
+                "elevation_m": 50,
+                "relative_effort": 50,
+            }
+        )
 
     result = estimate_training_load(activities)
     assert result["load_trend"] == "building"
@@ -88,27 +93,32 @@ def test_building_trend_detected():
 def test_declining_trend_detected():
     """Less load in recent 2 weeks vs older 2 weeks → declining."""
     from datetime import datetime, timedelta, timezone
+
     now = datetime.now(timezone.utc)
 
     activities = []
     # Weeks 1-2 (recent): low load
     for days_ago in [1, 3, 5, 7, 9, 11, 13]:
-        activities.append({
-            "id": days_ago,
-            "date": (now - timedelta(days=days_ago)).isoformat(),
-            "distance_km": 20,
-            "elevation_m": 50,
-            "relative_effort": 40,
-        })
+        activities.append(
+            {
+                "id": days_ago,
+                "date": (now - timedelta(days=days_ago)).isoformat(),
+                "distance_km": 20,
+                "elevation_m": 50,
+                "relative_effort": 40,
+            }
+        )
     # Weeks 3-4 (older): high load
     for days_ago in [15, 17, 19, 21, 23, 25, 27]:
-        activities.append({
-            "id": days_ago,
-            "date": (now - timedelta(days=days_ago)).isoformat(),
-            "distance_km": 60,
-            "elevation_m": 200,
-            "relative_effort": 120,
-        })
+        activities.append(
+            {
+                "id": days_ago,
+                "date": (now - timedelta(days=days_ago)).isoformat(),
+                "distance_km": 60,
+                "elevation_m": 200,
+                "relative_effort": 120,
+            }
+        )
 
     result = estimate_training_load(activities)
     assert result["load_trend"] == "declining"

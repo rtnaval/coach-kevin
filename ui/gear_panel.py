@@ -4,7 +4,12 @@ Sidebar gear panel — bikes and maintenance interval tracking.
 
 from datetime import date, datetime
 import streamlit as st
-from strava.gear import get_athlete_bikes, get_gear_detail, detect_bike_type, BIKE_TYPE_DEFAULTS
+from strava.gear import (
+    get_athlete_bikes,
+    get_gear_detail,
+    detect_bike_type,
+    BIKE_TYPE_DEFAULTS,
+)
 from db.database import (
     seed_default_components,
     get_components,
@@ -17,9 +22,9 @@ from db.database import (
 )
 
 BIKE_TYPE_LABELS = {
-    "mtb":      "Mountain",
-    "gravel":   "Gravel",
-    "road":     "Road",
+    "mtb": "Mountain",
+    "gravel": "Gravel",
+    "road": "Road",
     "commuter": "Commuter",
 }
 BIKE_TYPE_OPTIONS = list(BIKE_TYPE_LABELS.keys())
@@ -64,6 +69,7 @@ def render_gear_panel() -> None:
 # Views
 # ---------------------------------------------------------------------------
 
+
 def _render_bike_list(bikes: list[dict]) -> None:
     for bike in bikes:
         primary_badge = " ★" if bike.get("primary") else ""
@@ -95,7 +101,9 @@ def _render_bike_detail(bikes: list[dict]) -> None:
     current_km = detail["distance_km"]
 
     st.markdown(f"**{detail['name']}**")
-    subtitle = " ".join(filter(None, [detail.get("brand_name"), detail.get("model_name")]))
+    subtitle = " ".join(
+        filter(None, [detail.get("brand_name"), detail.get("model_name")])
+    )
     if subtitle:
         st.caption(subtitle)
     st.metric("Total distance", f"{current_km:,.0f} km")
@@ -116,7 +124,11 @@ def _render_bike_detail(bikes: list[dict]) -> None:
     st.selectbox(
         "Bike type",
         options=BIKE_TYPE_OPTIONS,
-        index=BIKE_TYPE_OPTIONS.index(saved_type) if saved_type in BIKE_TYPE_OPTIONS else 0,
+        index=(
+            BIKE_TYPE_OPTIONS.index(saved_type)
+            if saved_type in BIKE_TYPE_OPTIONS
+            else 0
+        ),
         format_func=lambda x: BIKE_TYPE_LABELS[x],
         key=type_key,
         on_change=_on_type_change,
@@ -160,7 +172,9 @@ def _render_component_row(comp: dict, current_km: float) -> None:
     with col_name:
         st.markdown(f"{status_icon} **{comp['name']}** `{status_label}`")
     with col_svc:
-        if st.button("✓", key=f"svc_{comp['id']}", help="Log service today — resets km counter"):
+        if st.button(
+            "✓", key=f"svc_{comp['id']}", help="Log service today — resets km counter"
+        ):
             log_service(comp["id"], current_km)
             st.rerun()
     with col_edit:
@@ -199,7 +213,9 @@ def _render_edit_form(comp: dict, current_km: float) -> None:
     existing_date = date.today()
     if comp.get("last_service_date"):
         try:
-            existing_date = datetime.strptime(comp["last_service_date"], "%Y-%m-%d").date()
+            existing_date = datetime.strptime(
+                comp["last_service_date"], "%Y-%m-%d"
+            ).date()
         except ValueError:
             pass
 
@@ -251,7 +267,9 @@ def _render_edit_form(comp: dict, current_km: float) -> None:
 def _render_add_component_form(gear_id: str, current_km: float) -> None:
     with st.expander("+ Add component"):
         with st.form(key=f"add_comp_{gear_id}"):
-            name = st.text_input("Component name", placeholder="e.g. Chain, Tires, Dropper")
+            name = st.text_input(
+                "Component name", placeholder="e.g. Chain, Tires, Dropper"
+            )
             interval = st.number_input(
                 "Service interval (km)",
                 min_value=100,
@@ -289,6 +307,7 @@ def _render_add_component_form(gear_id: str, current_km: float) -> None:
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
 
 def _init_state() -> None:
     for key, default in [

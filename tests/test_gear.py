@@ -2,7 +2,12 @@
 Tests for strava.gear — parsing and bike type detection.
 """
 
-from strava.gear import _parse_summary_gear, _parse_detail_gear, detect_bike_type, BIKE_TYPE_DEFAULTS
+from strava.gear import (
+    _parse_summary_gear,
+    _parse_detail_gear,
+    detect_bike_type,
+    BIKE_TYPE_DEFAULTS,
+)
 
 
 def test_parse_summary_gear():
@@ -48,7 +53,10 @@ def test_detect_bike_type_from_frame_type():
 def test_detect_bike_type_from_name_keywords():
     assert detect_bike_type({"frame_type": None, "name": "Stumpjumper EVO"}) == "mtb"
     assert detect_bike_type({"frame_type": None, "name": "Gravel King"}) == "gravel"
-    assert detect_bike_type({"frame_type": None, "name": "City Cruiser commuter"}) == "commuter"
+    assert (
+        detect_bike_type({"frame_type": None, "name": "City Cruiser commuter"})
+        == "commuter"
+    )
     assert detect_bike_type({"frame_type": None, "name": "Unknown Bike"}) == "road"
 
 

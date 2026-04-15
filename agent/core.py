@@ -59,20 +59,26 @@ def run_agent(conversation_history: list[dict]) -> tuple[str, list[dict]]:
                 max_tokens=MAX_TOKENS,
                 # Prompt caching: the system block and all tool definitions are cached.
                 # On cache hit this cuts both latency and token cost for the static content.
-                system=[{
-                    "type": "text",
-                    "text": system_prompt,
-                    "cache_control": {"type": "ephemeral"},
-                }],
+                system=[
+                    {
+                        "type": "text",
+                        "text": system_prompt,
+                        "cache_control": {"type": "ephemeral"},
+                    }
+                ],
                 tools=_TOOLS_WITH_CACHE,
                 messages=messages,
             )
         except anthropic.AuthenticationError:
-            raise ValueError("Invalid Anthropic API key — check ANTHROPIC_API_KEY in .env")
+            raise ValueError(
+                "Invalid Anthropic API key — check ANTHROPIC_API_KEY in .env"
+            )
         except anthropic.RateLimitError:
             raise ValueError("Anthropic rate limit hit — wait a moment and try again")
         except anthropic.APIConnectionError:
-            raise ValueError("Could not connect to Claude API — check your internet connection")
+            raise ValueError(
+                "Could not connect to Claude API — check your internet connection"
+            )
 
         text_parts = [block.text for block in response.content if block.type == "text"]
 
@@ -95,18 +101,25 @@ def run_agent(conversation_history: list[dict]) -> tuple[str, list[dict]]:
                         logger.exception("Tool %s raised an error", block.name)
                         # Return error to agent so it can respond gracefully
                         result = json.dumps({"error": str(e)})
-                    tool_results.append({
-                        "type": "tool_result",
-                        "tool_use_id": block.id,
-                        "content": result,
-                    })
+                    tool_results.append(
+                        {
+                            "type": "tool_result",
+                            "tool_use_id": block.id,
+                            "content": result,
+                        }
+                    )
 
             messages.append({"role": "user", "content": tool_results})
 
         else:
-            final_text = "\n".join(text_parts) or f"Unexpected stop reason: {response.stop_reason}"
+            final_text = (
+                "\n".join(text_parts)
+                or f"Unexpected stop reason: {response.stop_reason}"
+            )
             messages.append({"role": "assistant", "content": response.content})
             return final_text, messages
 
-    logger.warning("Agent hit MAX_TOOL_ROUNDS (%d) — returning loop guard message", MAX_TOOL_ROUNDS)
+    logger.warning(
+        "Agent hit MAX_TOOL_ROUNDS (%d) — returning loop guard message", MAX_TOOL_ROUNDS
+    )
     return "Sorry, I got stuck in a loop. Please try again.", messages

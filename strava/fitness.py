@@ -4,8 +4,6 @@ Pull fitness & freshness data and HR zones from Strava Premium endpoints.
 
 import logging
 
-import requests
-
 import config  # noqa: F401 — ensures .env loaded and logging configured
 from strava.auth import get_access_token
 from strava._session import get_session
@@ -15,7 +13,7 @@ logger = logging.getLogger(__name__)
 BASE_URL = "https://www.strava.com/api/v3"
 
 # Load trend thresholds: second two-week block vs first two-week block
-TREND_BUILDING_THRESHOLD = 1.1   # >10% growth → building
+TREND_BUILDING_THRESHOLD = 1.1  # >10% growth → building
 TREND_DECLINING_THRESHOLD = 0.9  # <10% of prior → declining
 
 
@@ -97,7 +95,9 @@ def estimate_training_load(activities: list[dict]) -> dict:
     four_weeks_ago = now - timedelta(days=28)
     two_weeks_ago = now - timedelta(days=14)
     # Calendar week start (Monday 00:00 UTC) for distance tracking
-    week_start = (now - timedelta(days=now.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
+    week_start = (now - timedelta(days=now.weekday())).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
 
     weekly_load = 0
     weekly_distance_km = 0.0
@@ -117,7 +117,7 @@ def estimate_training_load(activities: list[dict]) -> dict:
         # Distance and elevation use Mon–Sun calendar week, not rolling 7 days
         if act_date >= week_start:
             weekly_distance_km += act.get("distance_km", 0) or 0
-            weekly_elevation_m  += act.get("elevation_m",  0) or 0
+            weekly_elevation_m += act.get("elevation_m", 0) or 0
 
         if re == 0:
             continue
@@ -142,7 +142,10 @@ def estimate_training_load(activities: list[dict]) -> dict:
 
     logger.debug(
         "Training load — weekly: %d, 4wk: %d, avg: %.1f, trend: %s",
-        weekly_load, four_week_load, avg_weekly_load, trend,
+        weekly_load,
+        four_week_load,
+        avg_weekly_load,
+        trend,
     )
 
     return {

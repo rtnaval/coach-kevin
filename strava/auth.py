@@ -8,16 +8,16 @@ import json
 import logging
 import os
 
-import requests
-
-import config  # ensures .env is loaded and logging is configured
+import config  # noqa: F401 — ensures .env is loaded and logging is configured
 from strava._session import get_session
 
 logger = logging.getLogger(__name__)
 
 TOKEN_URL = "https://www.strava.com/oauth/token"
 # Sidecar file for persisting rotated refresh tokens (gitignored via data/)
-_TOKEN_CACHE = os.path.join(os.path.dirname(__file__), "..", "data", "strava_token.json")
+_TOKEN_CACHE = os.path.join(
+    os.path.dirname(__file__), "..", "data", "strava_token.json"
+)
 
 
 def get_access_token() -> str:
@@ -40,15 +40,20 @@ def get_access_token() -> str:
     refresh_token = _load_refresh_token() or os.getenv("STRAVA_REFRESH_TOKEN")
 
     if not all([client_id, client_secret, refresh_token]):
-        raise ValueError("Missing Strava credentials in .env (CLIENT_ID, CLIENT_SECRET, REFRESH_TOKEN)")
+        raise ValueError(
+            "Missing Strava credentials in .env (CLIENT_ID, CLIENT_SECRET, REFRESH_TOKEN)"
+        )
 
     session = get_session()
-    response = session.post(TOKEN_URL, data={
-        "client_id": client_id,
-        "client_secret": client_secret,
-        "refresh_token": refresh_token,
-        "grant_type": "refresh_token",
-    })
+    response = session.post(
+        TOKEN_URL,
+        data={
+            "client_id": client_id,
+            "client_secret": client_secret,
+            "refresh_token": refresh_token,
+            "grant_type": "refresh_token",
+        },
+    )
     response.raise_for_status()
 
     data = response.json()

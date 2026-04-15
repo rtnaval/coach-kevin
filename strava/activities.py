@@ -4,8 +4,6 @@ Fetch and parse recent Strava activities.
 
 import logging
 
-import requests
-
 import config  # noqa: F401 — ensures .env loaded and logging configured
 from strava.auth import get_access_token
 from strava._session import get_session

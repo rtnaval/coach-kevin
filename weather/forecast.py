@@ -5,7 +5,6 @@ Optional lat/lon override supported for zip code lookups.
 """
 
 import logging
-import os
 
 import requests
 
@@ -70,7 +69,9 @@ def get_forecast(days: int = 7, lat: float = None, lon: float = None) -> list[di
     }
 
     logger.debug("Fetching %d-day forecast for lat=%s lon=%s", days, lat, lon)
-    response = requests.get(OPEN_METEO_URL, params=params, headers={"User-Agent": "CoachKevin/1.0"})
+    response = requests.get(
+        OPEN_METEO_URL, params=params, headers={"User-Agent": "CoachKevin/1.0"}
+    )
     response.raise_for_status()
     data = response.json()["daily"]
 
@@ -93,21 +94,27 @@ def get_forecast(days: int = 7, lat: float = None, lon: float = None) -> list[di
             temp_c=temp_max,
         )
 
-        forecasts.append({
-            "date": date,
-            "temp_max_c": temp_max,
-            "temp_min_c": temp_min,
-            "temp_max_f": round(temp_max * 9 / 5 + 32, 1) if temp_max is not None else None,
-            "temp_min_f": round(temp_min * 9 / 5 + 32, 1) if temp_min is not None else None,
-            "precip_mm": precip,
-            "precip_probability": precip_prob,
-            "wind_speed_kph": wind,
-            "wind_gusts_kph": gusts,
-            "wind_direction": _degrees_to_cardinal(wind_dir_deg),
-            "sunset": sunset_time,
-            "ride_rating": rating,
-            "ride_notes": notes,
-        })
+        forecasts.append(
+            {
+                "date": date,
+                "temp_max_c": temp_max,
+                "temp_min_c": temp_min,
+                "temp_max_f": (
+                    round(temp_max * 9 / 5 + 32, 1) if temp_max is not None else None
+                ),
+                "temp_min_f": (
+                    round(temp_min * 9 / 5 + 32, 1) if temp_min is not None else None
+                ),
+                "precip_mm": precip,
+                "precip_probability": precip_prob,
+                "wind_speed_kph": wind,
+                "wind_gusts_kph": gusts,
+                "wind_direction": _degrees_to_cardinal(wind_dir_deg),
+                "sunset": sunset_time,
+                "ride_rating": rating,
+                "ride_notes": notes,
+            }
+        )
 
     return forecasts
 
@@ -128,7 +135,12 @@ def geocode_zip(zip_code: str) -> tuple[float, float]:
     """
     response = requests.get(
         NOMINATIM_URL,
-        params={"postalcode": zip_code, "countrycodes": "us", "format": "json", "limit": 1},
+        params={
+            "postalcode": zip_code,
+            "countrycodes": "us",
+            "format": "json",
+            "limit": 1,
+        },
         headers={"User-Agent": "CoachKevin/1.0 (training-scheduler)"},
         timeout=5,
     )
@@ -165,6 +177,7 @@ def summarize_ride_days(forecast: list[dict]) -> str:
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
 
 def _rate_riding_conditions(
     precip_mm: float,

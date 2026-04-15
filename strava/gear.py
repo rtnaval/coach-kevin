@@ -4,8 +4,6 @@ Fetch athlete gear (bikes) from the Strava API.
 
 import logging
 
-import requests
-
 import config  # noqa: F401 — ensures .env loaded and logging configured
 from strava.auth import get_access_token
 from strava._session import get_session
@@ -18,38 +16,38 @@ BASE_URL = "https://www.strava.com/api/v3"
 # Seeded automatically the first time a bike is viewed.
 BIKE_TYPE_DEFAULTS = {
     "mtb": [
-        ("Chain",                1500),
-        ("Cassette",             5000),
-        ("Chainring",           10000),
-        ("Brake pads",           2000),
-        ("Tires (tubeless)",     4000),
-        ("Fork lowers service",  1000),
-        ("Fork full service",    4000),
-        ("Rear shock service",   4000),
+        ("Chain", 1500),
+        ("Cassette", 5000),
+        ("Chainring", 10000),
+        ("Brake pads", 2000),
+        ("Tires (tubeless)", 4000),
+        ("Fork lowers service", 1000),
+        ("Fork full service", 4000),
+        ("Rear shock service", 4000),
         ("Dropper post service", 1500),
-        ("Bottom bracket",       5000),
+        ("Bottom bracket", 5000),
     ],
     "gravel": [
-        ("Chain",          2500),
-        ("Cassette",       7000),
-        ("Chainring",     14000),
-        ("Brake pads",     3000),
-        ("Tires",          5000),
+        ("Chain", 2500),
+        ("Cassette", 7000),
+        ("Chainring", 14000),
+        ("Brake pads", 3000),
+        ("Tires", 5000),
         ("Bottom bracket", 8000),
     ],
     "road": [
-        ("Chain",          2500),
-        ("Cassette",       7000),
-        ("Chainring",     14000),
-        ("Brake pads",     3000),
-        ("Tires",          4000),
+        ("Chain", 2500),
+        ("Cassette", 7000),
+        ("Chainring", 14000),
+        ("Brake pads", 3000),
+        ("Tires", 4000),
         ("Bottom bracket", 8000),
     ],
     "commuter": [
-        ("Chain",      2000),
-        ("Cassette",   6000),
+        ("Chain", 2000),
+        ("Cassette", 6000),
         ("Brake pads", 3000),
-        ("Tires",      6000),
+        ("Tires", 6000),
     ],
 }
 
@@ -115,11 +113,30 @@ def detect_bike_type(gear: dict) -> str:
     # Name-based fallback
     if any(w in name for w in ("commut", "cargo", "city", "urban")):
         return "commuter"
-    if any(w in name for w in (
-        "mountain", "mtb", "trail", "enduro", "xc", "hardtail", "full",
-        "chisel", "stumpy", "stumpjumper", "hightower", "ripmo", "ripley",
-        "tallboy", "jeffsy", "scout", "roscoe", "marlin", "evo",
-    )):
+    if any(
+        w in name
+        for w in (
+            "mountain",
+            "mtb",
+            "trail",
+            "enduro",
+            "xc",
+            "hardtail",
+            "full",
+            "chisel",
+            "stumpy",
+            "stumpjumper",
+            "hightower",
+            "ripmo",
+            "ripley",
+            "tallboy",
+            "jeffsy",
+            "scout",
+            "roscoe",
+            "marlin",
+            "evo",
+        )
+    ):
         return "mtb"
     if any(w in name for w in ("gravel", "cx", "cross", "adventure", "allroad")):
         return "gravel"

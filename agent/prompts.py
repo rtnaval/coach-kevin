@@ -108,5 +108,6 @@ def build_system_prompt(today: str) -> str:
         str: Formatted system prompt.
     """
     from datetime import date
+
     day_of_week = date.fromisoformat(today).strftime("%A")
     return SYSTEM_PROMPT.format(today=today, day_of_week=day_of_week)
