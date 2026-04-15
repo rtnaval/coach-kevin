@@ -54,7 +54,9 @@ def get_busy_slots(days_ahead: int = 7) -> list[dict]:
     ]
 
 
-def get_free_windows(days_ahead: int = 7, min_duration_hours: float = 1.0) -> list[dict]:
+def get_free_windows(
+    days_ahead: int = 7, min_duration_hours: float = 1.0
+) -> list[dict]:
     """
     Return free windows of at least min_duration_hours within training hours (6am–9pm local).
 
@@ -63,7 +65,8 @@ def get_free_windows(days_ahead: int = 7, min_duration_hours: float = 1.0) -> li
         min_duration_hours: Minimum free block size to return.
 
     Returns:
-        List of dicts: [{"date": str (YYYY-MM-DD), "start": datetime, "end": datetime, "hours": float}, ...]
+        List of dicts with keys: "date" (YYYY-MM-DD str), "start" (datetime),
+        "end" (datetime), "hours" (float).
     """
     busy = get_busy_slots(days_ahead)
     windows = []
@@ -74,8 +77,12 @@ def get_free_windows(days_ahead: int = 7, min_duration_hours: float = 1.0) -> li
     for day_offset in range(days_ahead):
         day = today + timedelta(days=day_offset)
         # FIX: training hour boundaries in local time (was UTC — offset by 7-8 hours)
-        day_start = datetime(day.year, day.month, day.day, TRAINING_START_HOUR, 0, tzinfo=LOCAL_TZ)
-        day_end   = datetime(day.year, day.month, day.day, TRAINING_END_HOUR,   0, tzinfo=LOCAL_TZ)
+        day_start = datetime(
+            day.year, day.month, day.day, TRAINING_START_HOUR, 0, tzinfo=LOCAL_TZ
+        )
+        day_end = datetime(
+            day.year, day.month, day.day, TRAINING_END_HOUR, 0, tzinfo=LOCAL_TZ
+        )
 
         day_busy = sorted(
             [b for b in busy if b["start"].astimezone(LOCAL_TZ).date() == day],
@@ -85,28 +92,32 @@ def get_free_windows(days_ahead: int = 7, min_duration_hours: float = 1.0) -> li
         cursor = day_start
         for block in day_busy:
             block_start = block["start"].astimezone(LOCAL_TZ)
-            block_end   = block["end"].astimezone(LOCAL_TZ)
+            block_end = block["end"].astimezone(LOCAL_TZ)
             if block_start > cursor:
                 # FIX: was .seconds which truncates at 86399 — use .total_seconds()
                 duration_h = (block_start - cursor).total_seconds() / 3600
                 if duration_h >= min_duration_hours:
-                    windows.append({
-                        "date": str(day),
-                        "start": cursor,
-                        "end": block_start,
-                        "hours": round(duration_h, 2),
-                    })
+                    windows.append(
+                        {
+                            "date": str(day),
+                            "start": cursor,
+                            "end": block_start,
+                            "hours": round(duration_h, 2),
+                        }
+                    )
             cursor = max(cursor, block_end)
 
         if cursor < day_end:
             # FIX: was .seconds
             duration_h = (day_end - cursor).total_seconds() / 3600
             if duration_h >= min_duration_hours:
-                windows.append({
-                    "date": str(day),
-                    "start": cursor,
-                    "end": day_end,
-                    "hours": round(duration_h, 2),
-                })
+                windows.append(
+                    {
+                        "date": str(day),
+                        "start": cursor,
+                        "end": day_end,
+                        "hours": round(duration_h, 2),
+                    }
+                )
 
     return windows

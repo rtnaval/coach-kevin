@@ -57,10 +57,14 @@ if "load_cache" not in st.session_state:
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 def _friendly_error(err: str) -> str:
     """Convert raw exception messages into user-friendly guidance."""
     if "401" in err:
-        return "Strava authentication failed. Your token may have expired — check STRAVA_REFRESH_TOKEN in .env."
+        return (
+            "Strava authentication failed. Your token may have expired"
+            " — check STRAVA_REFRESH_TOKEN in .env."
+        )
     if "400" in err:
         return "Strava request failed. Try refreshing your Strava tokens in .env."
     if "ANTHROPIC_API_KEY" in err or "anthropic" in err.lower():
@@ -70,7 +74,6 @@ def _friendly_error(err: str) -> str:
     if "WEATHER_LAT" in err or "WEATHER_LON" in err:
         return "Weather location not configured — check WEATHER_LAT and WEATHER_LON in .env."
     return f"Something went wrong: {err}"
-
 
 
 # ---------------------------------------------------------------------------
@@ -91,28 +94,45 @@ with st.sidebar:
     # --- Quick Actions ---
     with st.expander("Quick Actions", expanded=False):
         if st.button("Plan my week", use_container_width=True):
-            st.session_state.pending_message = "Plan my training week based on my Strava data, calendar availability, and weather."
+            st.session_state.pending_message = (
+                "Plan my training week based on my Strava data,"
+                " calendar availability, and weather."
+            )
         if st.button("How am I doing?", use_container_width=True):
-            st.session_state.pending_message = "Summarize my recent training load and fitness trend from Strava."
+            st.session_state.pending_message = (
+                "Summarize my recent training load and fitness trend from Strava."
+            )
         if st.button("Today's workout", use_container_width=True):
             st.session_state.pending_message = "What should I do for training today?"
         if st.button("Check the weather", use_container_width=True):
-            st.session_state.pending_message = "What does the weather look like this week for riding?"
+            st.session_state.pending_message = (
+                "What does the weather look like this week for riding?"
+            )
         if st.button("Add plan to calendar", use_container_width=True):
-            st.session_state.pending_message = "Please push the training plan we just discussed to my Google Calendar."
+            st.session_state.pending_message = (
+                "Please push the training plan we just discussed to my Google Calendar."
+            )
         if st.button("Did I stick to my plan?", use_container_width=True):
-            st.session_state.pending_message = "Check my compliance with last week's training plan against my actual Strava activities."
+            st.session_state.pending_message = (
+                "Check my compliance with last week's training plan"
+                " against my actual Strava activities."
+            )
 
     # --- Metrics carousel (Training Load / Fitness est. / Weekly Distance) ---
     with st.expander("Metrics", expanded=False):
-        if st.button("Refresh", key="refresh_load", use_container_width=True) or st.session_state.load_cache is None:
+        if (
+            st.button("Refresh", key="refresh_load", use_container_width=True)
+            or st.session_state.load_cache is None
+        ):
             with st.spinner("Loading..."):
                 try:
                     acts = get_recent_activities(20)
                     st.session_state.load_cache = estimate_training_load(acts)
                 except requests.exceptions.HTTPError as e:
                     if "401" in str(e):
-                        st.error("Strava token expired — refresh your STRAVA_REFRESH_TOKEN in .env")
+                        st.error(
+                            "Strava token expired — refresh your STRAVA_REFRESH_TOKEN in .env"
+                        )
                     else:
                         st.error(f"Strava error: {e}")
                 except Exception as e:
@@ -137,10 +157,14 @@ with st.sidebar:
                 try:
                     if zip_override and zip_override != config.ZIP_CODE:
                         if not _ZIP_RE.match(zip_override.strip()):
-                            st.error("Invalid ZIP code — enter a 5-digit US ZIP (e.g. 94107)")
+                            st.error(
+                                "Invalid ZIP code — enter a 5-digit US ZIP (e.g. 94107)"
+                            )
                         else:
                             lat, lon = geocode_zip(zip_override.strip())
-                            st.session_state.weather_cache = get_forecast(7, lat=lat, lon=lon)
+                            st.session_state.weather_cache = get_forecast(
+                                7, lat=lat, lon=lon
+                            )
                     else:
                         st.session_state.weather_cache = get_forecast(7)
                 except Exception as e:
@@ -193,14 +217,20 @@ if user_input:
     with st.chat_message("user"):
         st.markdown(user_input)
 
-    st.session_state.conversation_history.append({"role": "user", "content": user_input})
+    st.session_state.conversation_history.append(
+        {"role": "user", "content": user_input}
+    )
 
     with st.chat_message("assistant", avatar="🐱"):
         with st.spinner("Pulling your data and thinking..."):
             try:
-                response_text, updated_history = run_agent(st.session_state.conversation_history)
+                response_text, updated_history = run_agent(
+                    st.session_state.conversation_history
+                )
                 st.markdown(response_text)
-                st.session_state.messages.append({"role": "assistant", "content": response_text})
+                st.session_state.messages.append(
+                    {"role": "assistant", "content": response_text}
+                )
                 st.session_state.conversation_history = updated_history
             except Exception as e:
                 error_msg = _friendly_error(str(e))

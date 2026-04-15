@@ -150,14 +150,17 @@ def upsert_activities(activities: list[dict]):
         rows.append(row)
 
     with get_connection() as conn:
-        conn.executemany("""
+        conn.executemany(
+            """
             INSERT OR REPLACE INTO activities
                 (id, name, sport_type, date, distance_km, moving_time_min,
                  elevation_m, avg_hr, max_hr, relative_effort)
             VALUES
                 (:id, :name, :sport_type, :date, :distance_km, :moving_time_min,
                  :elevation_m, :avg_hr, :max_hr, :relative_effort)
-        """, rows)
+        """,
+            rows,
+        )
 
 
 def save_planned_workouts(workouts: list[dict], calendar_events: list[dict]):
@@ -172,19 +175,25 @@ def save_planned_workouts(workouts: list[dict], calendar_events: list[dict]):
     for i, w in enumerate(workouts):
         event_id = calendar_events[i].get("id") if i < len(calendar_events) else None
         workout_type = _infer_workout_type(w.get("title", ""))
-        rows.append({
-            "date": w["date"],
-            "title": w["title"],
-            "workout_type": workout_type,
-            "duration_minutes": w.get("duration_minutes"),
-            "calendar_event_id": event_id,
-        })
+        rows.append(
+            {
+                "date": w["date"],
+                "title": w["title"],
+                "workout_type": workout_type,
+                "duration_minutes": w.get("duration_minutes"),
+                "calendar_event_id": event_id,
+            }
+        )
 
     with get_connection() as conn:
-        conn.executemany("""
-            INSERT INTO planned_workouts (date, title, workout_type, duration_minutes, calendar_event_id)
+        conn.executemany(
+            """
+            INSERT INTO planned_workouts
+                (date, title, workout_type, duration_minutes, calendar_event_id)
             VALUES (:date, :title, :workout_type, :duration_minutes, :calendar_event_id)
-        """, rows)
+        """,
+            rows,
+        )
 
 
 def get_planned_workouts(start_date: str, end_date: str) -> list[dict]:
@@ -199,11 +208,14 @@ def get_planned_workouts(start_date: str, end_date: str) -> list[dict]:
         List of planned workout dicts.
     """
     with get_connection() as conn:
-        rows = conn.execute("""
+        rows = conn.execute(
+            """
             SELECT * FROM planned_workouts
             WHERE date BETWEEN ? AND ?
             ORDER BY date
-        """, (start_date, end_date)).fetchall()
+        """,
+            (start_date, end_date),
+        ).fetchall()
     return [dict(r) for r in rows]
 
 
@@ -237,11 +249,14 @@ def check_compliance(start_date: str = None, end_date: str = None) -> dict:
     # FIX: activities.date is stored as YYYY-MM-DD; query with plain date strings.
     # Previously used "T00:00:00Z" / "T23:59:59Z" suffixes which never matched.
     with get_connection() as conn:
-        actual_rows = conn.execute("""
+        actual_rows = conn.execute(
+            """
             SELECT * FROM activities
             WHERE date BETWEEN ? AND ?
             ORDER BY date
-        """, (start_date, end_date)).fetchall()
+        """,
+            (start_date, end_date),
+        ).fetchall()
 
     actual = [dict(r) for r in actual_rows]
 
@@ -265,12 +280,19 @@ def check_compliance(start_date: str = None, end_date: str = None) -> dict:
     compliance_pct = round(len(completed) / total * 100) if total > 0 else 0
 
     summary_lines = [f"Period: {start_date} to {end_date}"]
-    summary_lines.append(f"Planned sessions: {total} | Completed: {len(completed)} | Missed: {len(missed)}")
+    summary_lines.append(
+        f"Planned sessions: {total} | Completed: {len(completed)} | Missed: {len(missed)}"
+    )
     summary_lines.append(f"Compliance: {compliance_pct}%")
     if missed:
-        summary_lines.append("Missed: " + ", ".join(f"{m['date']} {m['title']}" for m in missed))
+        summary_lines.append(
+            "Missed: " + ", ".join(f"{m['date']} {m['title']}" for m in missed)
+        )
     if unplanned:
-        summary_lines.append("Bonus rides: " + ", ".join(f"{a['date'][:10]} {a['sport_type']}" for a in unplanned))
+        summary_lines.append(
+            "Bonus rides: "
+            + ", ".join(f"{a['date'][:10]} {a['sport_type']}" for a in unplanned)
+        )
 
     return {
         "period": {"start": start_date, "end": end_date},
@@ -325,6 +347,7 @@ def get_last_plan() -> dict | None:
 # Gear maintenance
 # ---------------------------------------------------------------------------
 
+
 def get_setting(key: str, default: str = None) -> str | None:
     """Retrieve a user setting by key, returning default if not set."""
     with get_connection() as conn:
@@ -365,7 +388,8 @@ def get_goals() -> list[dict]:
     """Return all active (non-deleted) goals ordered by name."""
     with get_connection() as conn:
         rows = conn.execute(
-            "SELECT name, value, notes, updated_at FROM goals WHERE deleted_at IS NULL ORDER BY name"
+            "SELECT name, value, notes, updated_at FROM goals"
+            " WHERE deleted_at IS NULL ORDER BY name"
         ).fetchall()
     return [dict(r) for r in rows]
 
@@ -419,7 +443,9 @@ def get_components(gear_id: str) -> list[dict]:
     return [dict(r) for r in rows]
 
 
-def seed_default_components(gear_id: str, components: list[tuple], current_km: float) -> None:
+def seed_default_components(
+    gear_id: str, components: list[tuple], current_km: float
+) -> None:
     """
     Seed default components for a bike the first time it's viewed.
     Does nothing if components already exist for this gear_id.
@@ -445,7 +471,10 @@ def seed_default_components(gear_id: str, components: list[tuple], current_km: f
                 (gear_id, name, interval_km, last_service_km, last_service_date)
             VALUES (?, ?, ?, ?, ?)
             """,
-            [(gear_id, name, interval, current_km, today) for name, interval in components],
+            [
+                (gear_id, name, interval, current_km, today)
+                for name, interval in components
+            ],
         )
 
 
@@ -464,7 +493,13 @@ def add_component(
                 (gear_id, name, interval_km, last_service_km, last_service_date)
             VALUES (?, ?, ?, ?, ?)
             """,
-            (gear_id, name, interval_km, current_km, last_service_date or str(date.today())),
+            (
+                gear_id,
+                name,
+                interval_km,
+                current_km,
+                last_service_date or str(date.today()),
+            ),
         )
 
 
@@ -542,23 +577,31 @@ def get_maintenance_summary(bikes: list[dict]) -> list[dict]:
                 status = "due_soon"
             else:
                 status = "ok"
-            comp_statuses.append({
-                "component": comp["name"],
-                "km_since_service": round(km_used, 1),
-                "interval_km": comp["interval_km"],
-                "pct_used": round(pct * 100),
-                "status": status,
-                "last_service_date": comp.get("last_service_date"),
-            })
-        result.append({
-            "bike": bike["name"],
-            "gear_id": bike["id"],
-            "bike_type": profiles.get(bike["id"], "unknown"),
-            "total_km": current_km,
-            "components": comp_statuses,
-            "overdue": [c["component"] for c in comp_statuses if c["status"] == "overdue"],
-            "due_soon": [c["component"] for c in comp_statuses if c["status"] == "due_soon"],
-        })
+            comp_statuses.append(
+                {
+                    "component": comp["name"],
+                    "km_since_service": round(km_used, 1),
+                    "interval_km": comp["interval_km"],
+                    "pct_used": round(pct * 100),
+                    "status": status,
+                    "last_service_date": comp.get("last_service_date"),
+                }
+            )
+        result.append(
+            {
+                "bike": bike["name"],
+                "gear_id": bike["id"],
+                "bike_type": profiles.get(bike["id"], "unknown"),
+                "total_km": current_km,
+                "components": comp_statuses,
+                "overdue": [
+                    c["component"] for c in comp_statuses if c["status"] == "overdue"
+                ],
+                "due_soon": [
+                    c["component"] for c in comp_statuses if c["status"] == "due_soon"
+                ],
+            }
+        )
     return result
 
 
@@ -566,7 +609,10 @@ def get_maintenance_summary(bikes: list[dict]) -> list[dict]:
 # Event plans
 # ---------------------------------------------------------------------------
 
-def create_event_plan(name: str, event_date: str, start_date: str, weeks: list[dict], notes: str = None) -> int:
+
+def create_event_plan(
+    name: str, event_date: str, start_date: str, weeks: list[dict], notes: str = None
+) -> int:
     """
     Create a new event plan and its week skeleton in one transaction.
 
@@ -597,7 +643,10 @@ def create_event_plan(name: str, event_date: str, start_date: str, weeks: list[d
                 (event_plan_id, week_number, week_start, phase, focus)
             VALUES (?, ?, ?, ?, ?)
             """,
-            [(plan_id, w["week_number"], w["week_start"], w["phase"], w.get("focus")) for w in weeks],
+            [
+                (plan_id, w["week_number"], w["week_start"], w["phase"], w.get("focus"))
+                for w in weeks
+            ],
         )
     return plan_id
 
@@ -639,7 +688,9 @@ def get_event_plan(plan_id: int) -> dict | None:
     return plan
 
 
-def link_weekly_plan_to_event(plan_id: int, week_number: int, weekly_plan_id: int) -> None:
+def link_weekly_plan_to_event(
+    plan_id: int, week_number: int, weekly_plan_id: int
+) -> None:
     """Attach a pushed weekly_plan to its event_plan week row."""
     with get_connection() as conn:
         conn.execute(
@@ -665,12 +716,18 @@ def delete_event_plan(plan_id: int) -> None:
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 def _infer_workout_type(title: str) -> str:
     """Infer workout type from event title for compliance matching."""
     title_lower = title.lower()
-    if any(w in title_lower for w in ["ride", "road", "mtb", "gravel", "mountain", "cycling"]):
+    if any(
+        w in title_lower
+        for w in ["ride", "road", "mtb", "gravel", "mountain", "cycling"]
+    ):
         return "ride"
-    if any(w in title_lower for w in ["climb", "boulder", "gym", "strength", "weights"]):
+    if any(
+        w in title_lower for w in ["climb", "boulder", "gym", "strength", "weights"]
+    ):
         return "climbing"
     if "rest" in title_lower:
         return "rest"
