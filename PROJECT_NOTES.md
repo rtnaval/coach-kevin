@@ -113,6 +113,8 @@ Agent adjusts dynamically based on Strava load + Google Calendar availability.
 | `get_oauth_token()` | `strava/auth.py` | OAuth2 flow, saves token | — |
 | `refresh_token()` | `strava/auth.py` | Refresh expired access token | — |
 | `get_recent_activities()` | `strava/activities.py` | Fetch last N activities | — |
+| `get_activity_detail()` | `strava/activities.py` | Fetch DetailedActivity for one activity — includes `private_note`/`description` | — |
+| `get_gym_session_details()` | `strava/activities.py` | Filter activities to gym/climb sport_types and enrich via detail endpoint | — |
 | `get_fitness_freshness()` | `strava/fitness.py` | CTL, ATL, TSB from premium endpoint | — |
 | `get_hr_zones()` | `strava/fitness.py` | HR zones from athlete profile | — |
 
@@ -166,6 +168,17 @@ Agent adjusts dynamically based on Strava load + Google Calendar availability.
 - **FIXED** `db/database.py`: activity dates normalized to `YYYY-MM-DD` on insert; compliance query updated to match
 - **FIXED** `ui/app.py` + `weather/forecast.py`: zip override now geocodes via Nominatim and passes lat/lon to forecast
 - **ADDED** `agent/core.py`: prompt caching on system prompt + tool definitions
+
+### [2026-06-12] — Gym session tracking (private_note ingestion)
+- **ADDED** `gym_sessions` table (id = Strava activity ID, date, sport_type, name, duration_min, private_note, description, synced_at) + `idx_gym_sessions_date`
+- **ADDED** `strava.activities.get_activity_detail()` — calls `GET /activities/{id}` to fetch fields the list endpoint strips (`private_note`, `description`)
+- **ADDED** `strava.activities.get_gym_session_details()` — filters to `GYM_SPORT_TYPES = {"WeightTraining", "RockClimbing"}` and enriches each; individual failures are logged and skipped so one bad ID doesn't abort the sync. Sessions with null/empty `private_note` are also skipped so the gym_sessions table only carries rows that add information beyond what's already in `activities`.
+- **ADDED** `db.database.upsert_gym_sessions()` / `get_gym_sessions(start, end)`
+- **ADDED** Agent tool `get_recent_gym_sessions(lookback_days=30)` — exposes the table to Claude with a bounded window (clamped to [1, 365]) so it never scans the whole history
+- **WIRED** Enrich + upsert into `agent/tools.py` after every `upsert_activities()` call (`_handle_get_strava_summary`, `_handle_check_compliance`, `_handle_get_last_plan`)
+- **Scope requirement**: Strava token must have `activity:read` (or `activity:read_all` for private activities). Diagnostic: if `gym_sessions` stays empty after a sync that DID write to `activities` with `sport_type IN ('WeightTraining', 'RockClimbing')`, the scope is too narrow — re-authorize.
+- **Rate-limit cost**: 1 extra `GET /activities/{id}` per gym/climb activity per sync. With ~30 recent activities and a typical 2–4 gym sessions/week, well under Strava's 100/15min and 1000/day limits.
+- **Tests**: 12 new tests across DB / Strava filter / agent tool — schema, upsert/replace, empty-list noop, date filter, sport-type filter, empty-note skip, per-activity failure resilience, tool default/custom/clamped lookback. All 12 passing.
 
 ### [2026-04-13] — Phase 1 complete (scaffold)
 - Created full project directory structure

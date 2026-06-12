@@ -17,14 +17,16 @@ from db.database import (
     get_event_plan,
     get_event_plans,
     get_goals,
+    get_gym_sessions,
     get_last_plan,
     get_maintenance_summary,
     save_planned_workouts,
     save_weekly_plan,
     set_goal,
     upsert_activities,
+    upsert_gym_sessions,
 )
-from strava.activities import get_recent_activities
+from strava.activities import get_gym_session_details, get_recent_activities
 from strava.fitness import estimate_training_load, get_athlete_stats, get_hr_zones
 from strava.gear import get_athlete_bikes
 from weather.forecast import get_forecast, summarize_ride_days
@@ -328,6 +330,27 @@ TOOL_SPECS = [
         },
     },
     {
+        "name": "get_recent_gym_sessions",
+        "description": (
+            "Fetch recent gym and climbing sessions (WeightTraining, RockClimbing) "
+            "from the local cache, including the athlete's private notes from Strava. "
+            "Use this when planning to know what was actually trained in the gym — "
+            "lifts, sets/reps, climbs projected, soreness, etc. Defaults to the last "
+            "30 days; widen lookback_days only when the athlete asks about older work."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "lookback_days": {
+                    "type": "integer",
+                    "description": "How many days back to scan (default 30, max 365).",
+                    "default": 30,
+                },
+            },
+            "required": [],
+        },
+    },
+    {
         "name": "get_maintenance_status",
         "description": (
             "Fetch maintenance status for all the athlete's bikes. "
@@ -369,6 +392,7 @@ def _handle_get_strava_summary(inputs: dict) -> str:
 
     # Cache activities to SQLite for compliance checking
     upsert_activities(activities)
+    upsert_gym_sessions(get_gym_session_details(activities))
 
     hr_zones = get_hr_zones()
     stats = get_athlete_stats()
@@ -429,11 +453,19 @@ def _handle_push_to_calendar(inputs: dict) -> str:
 def _handle_check_compliance(inputs: dict) -> str:
     start = inputs.get("start_date")
     end = inputs.get("end_date")
+    # Always refresh the local activity cache before checking compliance so we
+    # don't report missed workouts that were completed but not yet synced.
+    activities = get_recent_activities(30)
+    upsert_activities(activities)
+    upsert_gym_sessions(get_gym_session_details(activities))
     result = check_compliance(start_date=start, end_date=end)
     return json.dumps(result, default=str)
 
 
 def _handle_get_last_plan(_inputs: dict) -> str:
+    activities = get_recent_activities(30)
+    upsert_activities(activities)
+    upsert_gym_sessions(get_gym_session_details(activities))
     plan = get_last_plan()
     if not plan:
         return json.dumps({"plan": None, "message": "No saved plan found."})
@@ -491,6 +523,28 @@ def _handle_get_maintenance_status(_inputs: dict) -> str:
     return json.dumps({"bikes": summary}, default=str)
 
 
+def _handle_get_recent_gym_sessions(inputs: dict) -> str:
+    # Clamp lookback to [1, 365] so a stray large value can't scan the whole table.
+    from datetime import date, timedelta
+
+    raw = inputs.get("lookback_days", 30)
+    if raw is None:
+        raw = 30
+    lookback = max(1, min(int(raw), 365))
+    today = date.today()
+    start = str(today - timedelta(days=lookback))
+    end = str(today)
+    sessions = get_gym_sessions(start, end)
+    return json.dumps(
+        {
+            "period": {"start": start, "end": end, "lookback_days": lookback},
+            "count": len(sessions),
+            "sessions": sessions,
+        },
+        default=str,
+    )
+
+
 # ---------------------------------------------------------------------------
 # Dispatch table  (populated here so all handler functions are already defined)
 # ---------------------------------------------------------------------------
@@ -511,5 +565,6 @@ _TOOL_HANDLERS.update(
         "get_event_plan": _handle_get_event_plan,
         "delete_event_plan": _handle_delete_event_plan,
         "get_maintenance_status": _handle_get_maintenance_status,
+        "get_recent_gym_sessions": _handle_get_recent_gym_sessions,
     }
 )

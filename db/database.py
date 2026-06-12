@@ -122,6 +122,17 @@ def init_db():
                 UNIQUE(event_plan_id, week_number)
             );
 
+            CREATE TABLE IF NOT EXISTS gym_sessions (
+                id            INTEGER PRIMARY KEY,
+                date          TEXT NOT NULL,
+                sport_type    TEXT,
+                name          TEXT,
+                duration_min  REAL,
+                private_note  TEXT,
+                description   TEXT,
+                synced_at     TEXT DEFAULT (datetime('now'))
+            );
+
             CREATE INDEX IF NOT EXISTS idx_activities_date
                 ON activities(date);
 
@@ -130,6 +141,9 @@ def init_db():
 
             CREATE INDEX IF NOT EXISTS idx_weekly_plans_created
                 ON weekly_plans(created_at DESC);
+
+            CREATE INDEX IF NOT EXISTS idx_gym_sessions_date
+                ON gym_sessions(date);
         """)
 
 
@@ -161,6 +175,43 @@ def upsert_activities(activities: list[dict]):
         """,
             rows,
         )
+
+
+def upsert_gym_sessions(sessions: list[dict]) -> None:
+    """
+    Insert or replace gym/climbing session records from Strava detail endpoint.
+
+    Args:
+        sessions: List of dicts from strava.activities.get_gym_session_details()
+                  with keys: id, date, sport_type, name, duration_min,
+                  private_note, description.
+    """
+    if not sessions:
+        return
+    with get_connection() as conn:
+        conn.executemany(
+            """
+            INSERT OR REPLACE INTO gym_sessions
+                (id, date, sport_type, name, duration_min, private_note, description)
+            VALUES
+                (:id, :date, :sport_type, :name, :duration_min, :private_note, :description)
+            """,
+            sessions,
+        )
+
+
+def get_gym_sessions(start_date: str, end_date: str) -> list[dict]:
+    """Fetch gym sessions between two dates (inclusive), newest first."""
+    with get_connection() as conn:
+        rows = conn.execute(
+            """
+            SELECT * FROM gym_sessions
+            WHERE date BETWEEN ? AND ?
+            ORDER BY date DESC
+            """,
+            (start_date, end_date),
+        ).fetchall()
+    return [dict(r) for r in rows]
 
 
 def save_planned_workouts(workouts: list[dict], calendar_events: list[dict]):

@@ -60,6 +60,84 @@ def test_handle_get_last_plan_no_data(tmp_db):
     assert result["plan"] is None
 
 
+def test_handle_get_recent_gym_sessions_uses_lookback(tmp_db):
+    """Default lookback is 30 days; older sessions must be excluded."""
+    from datetime import date, timedelta
+    from agent.tools import handle_tool_call
+    from db.database import upsert_gym_sessions
+
+    today = date.today()
+    upsert_gym_sessions(
+        [
+            {
+                "id": 1,
+                "date": str(today - timedelta(days=5)),
+                "sport_type": "WeightTraining",
+                "name": "Recent push",
+                "duration_min": 50.0,
+                "private_note": "Bench 3x5 @ 185",
+                "description": None,
+            },
+            {
+                "id": 2,
+                "date": str(today - timedelta(days=90)),
+                "sport_type": "WeightTraining",
+                "name": "Old session",
+                "duration_min": 45.0,
+                "private_note": "Out of window",
+                "description": None,
+            },
+        ]
+    )
+
+    result = json.loads(handle_tool_call("get_recent_gym_sessions", {}))
+    assert result["period"]["lookback_days"] == 30
+    assert result["count"] == 1
+    assert result["sessions"][0]["id"] == 1
+
+
+def test_handle_get_recent_gym_sessions_respects_custom_window(tmp_db):
+    from datetime import date, timedelta
+    from agent.tools import handle_tool_call
+    from db.database import upsert_gym_sessions
+
+    today = date.today()
+    upsert_gym_sessions(
+        [
+            {
+                "id": 7,
+                "date": str(today - timedelta(days=90)),
+                "sport_type": "RockClimbing",
+                "name": "Old climb",
+                "duration_min": 90.0,
+                "private_note": "Topped V4",
+                "description": None,
+            }
+        ]
+    )
+
+    result = json.loads(
+        handle_tool_call("get_recent_gym_sessions", {"lookback_days": 120})
+    )
+    assert result["period"]["lookback_days"] == 120
+    assert result["count"] == 1
+
+
+def test_handle_get_recent_gym_sessions_clamps_lookback(tmp_db):
+    """Out-of-range lookback_days should be clamped to [1, 365]."""
+    from agent.tools import handle_tool_call
+
+    over = json.loads(
+        handle_tool_call("get_recent_gym_sessions", {"lookback_days": 99999})
+    )
+    assert over["period"]["lookback_days"] == 365
+
+    under = json.loads(
+        handle_tool_call("get_recent_gym_sessions", {"lookback_days": 0})
+    )
+    assert under["period"]["lookback_days"] == 1
+
+
 def test_handle_check_compliance_returns_structure(tmp_db):
     from agent.tools import handle_tool_call
 

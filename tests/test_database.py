@@ -27,6 +27,7 @@ def test_init_db_creates_tables(tmp_db):
         "goals",
         "event_plans",
         "event_plan_weeks",
+        "gym_sessions",
     }
     assert expected.issubset(tables)
 
@@ -45,6 +46,7 @@ def test_init_db_creates_indexes(tmp_db):
 
     assert "idx_activities_date" in indexes
     assert "idx_planned_workouts_date" in indexes
+    assert "idx_gym_sessions_date" in indexes
 
 
 def test_upsert_activities_stores_records(tmp_db, sample_activities):
@@ -240,6 +242,101 @@ def test_create_and_get_event_plan(tmp_db):
     full = get_event_plan(plan_id)
     assert full["name"] == "Test Race"
     assert len(full["weeks"]) == 3
+
+
+def test_upsert_gym_sessions_stores_records(tmp_db):
+    from db.database import upsert_gym_sessions
+    import sqlite3
+
+    sessions = [
+        {
+            "id": 1001,
+            "date": "2026-06-10",
+            "sport_type": "WeightTraining",
+            "name": "Push day",
+            "duration_min": 55.0,
+            "private_note": "Bench 3x5 @ 185; OHP 3x8 @ 95",
+            "description": None,
+        },
+        {
+            "id": 1002,
+            "date": "2026-06-11",
+            "sport_type": "RockClimbing",
+            "name": "Gym climb",
+            "duration_min": 90.0,
+            "private_note": "Topped V4, projected V5",
+            "description": None,
+        },
+    ]
+    upsert_gym_sessions(sessions)
+
+    conn = sqlite3.connect(tmp_db)
+    rows = conn.execute(
+        "SELECT id, private_note FROM gym_sessions ORDER BY id"
+    ).fetchall()
+    conn.close()
+    assert len(rows) == 2
+    assert rows[0][1].startswith("Bench")
+
+
+def test_upsert_gym_sessions_replaces_on_conflict(tmp_db):
+    """Re-syncing an edited note should overwrite, not duplicate."""
+    from db.database import upsert_gym_sessions
+    import sqlite3
+
+    session = {
+        "id": 2001,
+        "date": "2026-06-10",
+        "sport_type": "WeightTraining",
+        "name": "Pull day",
+        "duration_min": 60.0,
+        "private_note": "Original note",
+        "description": None,
+    }
+    upsert_gym_sessions([session])
+    session["private_note"] = "Edited after the fact"
+    upsert_gym_sessions([session])
+
+    conn = sqlite3.connect(tmp_db)
+    rows = conn.execute(
+        "SELECT private_note FROM gym_sessions WHERE id = 2001"
+    ).fetchall()
+    conn.close()
+    assert len(rows) == 1
+    assert rows[0][0] == "Edited after the fact"
+
+
+def test_upsert_gym_sessions_empty_list_is_noop(tmp_db):
+    """Empty list (no gym activities in sync) must not error."""
+    from db.database import upsert_gym_sessions
+
+    upsert_gym_sessions([])  # should not raise
+
+
+def test_get_gym_sessions_filters_by_date(tmp_db):
+    from db.database import upsert_gym_sessions, get_gym_sessions
+
+    upsert_gym_sessions(
+        [
+            {
+                "id": i,
+                "date": d,
+                "sport_type": "WeightTraining",
+                "name": f"Session {i}",
+                "duration_min": 45.0,
+                "private_note": f"Note {i}",
+                "description": None,
+            }
+            for i, d in enumerate(
+                ["2026-05-01", "2026-06-01", "2026-06-15", "2026-07-01"], start=1
+            )
+        ]
+    )
+
+    result = get_gym_sessions("2026-06-01", "2026-06-30")
+    assert {r["id"] for r in result} == {2, 3}
+    # Newest first
+    assert result[0]["date"] == "2026-06-15"
 
 
 def test_delete_event_plan_soft_deletes(tmp_db):
