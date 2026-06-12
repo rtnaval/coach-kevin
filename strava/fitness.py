@@ -88,16 +88,18 @@ def estimate_training_load(activities: list[dict]) -> dict:
             - avg_weekly_load: four_week_load / 4
             - load_trend: "building", "maintaining", or "declining"
     """
-    from datetime import datetime, timedelta, timezone
+    from datetime import date, datetime, timedelta, timezone
 
     now = datetime.now(timezone.utc)
     week_ago = now - timedelta(days=7)
     four_weeks_ago = now - timedelta(days=28)
     two_weeks_ago = now - timedelta(days=14)
-    # Calendar week start (Monday 00:00 UTC) for distance tracking
-    week_start = (now - timedelta(days=now.weekday())).replace(
-        hour=0, minute=0, second=0, microsecond=0
-    )
+
+    # Calendar week (Mon–Sun) using local activity dates so Sunday evening rides
+    # aren't cut off by UTC midnight rolling into Monday.
+    today_local = date.today()
+    week_start_date = today_local - timedelta(days=today_local.weekday())  # Monday
+    week_end_date = week_start_date + timedelta(days=6)  # Sunday (inclusive)
 
     weekly_load = 0
     weekly_distance_km = 0.0
@@ -114,8 +116,10 @@ def estimate_training_load(activities: list[dict]) -> dict:
 
         re = act.get("relative_effort") or 0
 
-        # Distance and elevation use Mon–Sun calendar week, not rolling 7 days
-        if act_date >= week_start:
+        # Distance and elevation: compare local activity date against Mon–Sun window.
+        # start_date_local from Strava is local time, so strip tzinfo before taking .date().
+        act_local_date = act_date.replace(tzinfo=None).date()
+        if week_start_date <= act_local_date <= week_end_date:
             weekly_distance_km += act.get("distance_km", 0) or 0
             weekly_elevation_m += act.get("elevation_m", 0) or 0
 
