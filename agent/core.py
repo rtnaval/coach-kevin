@@ -14,7 +14,7 @@ from agent.tools import TOOL_SPECS, handle_tool_call
 
 logger = logging.getLogger(__name__)
 
-MODEL = "claude-sonnet-4-6"
+MODEL = "claude-opus-4-7"
 MAX_TOKENS = 4096
 MAX_TOOL_ROUNDS = 10  # safety limit to prevent infinite loops
 
