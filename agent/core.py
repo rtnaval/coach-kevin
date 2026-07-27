@@ -14,7 +14,7 @@ from agent.tools import TOOL_SPECS, handle_tool_call
 
 logger = logging.getLogger(__name__)
 
-MODEL = "claude-opus-4-7"
+MODEL = "claude-opus-4-8"
 MAX_TOKENS = 4096
 MAX_TOOL_ROUNDS = 10  # safety limit to prevent infinite loops
 
@@ -57,6 +57,7 @@ def run_agent(conversation_history: list[dict]) -> tuple[str, list[dict]]:
             response = client.messages.create(
                 model=MODEL,
                 max_tokens=MAX_TOKENS,
+                output_config={"effort": "medium"},
                 # Prompt caching: the system block and all tool definitions are cached.
                 # On cache hit this cuts both latency and token cost for the static content.
                 system=[
